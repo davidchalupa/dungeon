@@ -31,6 +31,7 @@ from engine.movement import handle_player_movement
 from engine.raycasting import cast_rays
 from engine.procedural_sprites import get_cached_chest_sprite
 from assets.items import ITEMS, initialize_item_assets, get_item
+import engine.movement as movement
 
 
 # Initialize Pygame
@@ -173,6 +174,7 @@ def load_level(level_id):
 
     opponents = _expand_opponents(level_data["opponents"])
     chests = _expand_chests(level_data.get("chests", []))
+    movement.CHEST_COLLIDERS = [(c["x"], c["y"]) for c in chests]
     in_combat = False
     current_opponent = None
     combat_message = "Exploring the dungeon... Press [R] to Rest."
@@ -371,7 +373,9 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
 
             # --- Shift bounding box down so entities sit flush on the floor ---
             if is_chest:
-                vertical_shift = int(spriteHeight * 0.5)
+                base_shift = int(spriteHeight * 0.58)
+                distance_boost = int(max(0, 80 - spriteHeight) * 0.25) if spriteHeight < 80 else 0
+                vertical_shift = base_shift + distance_boost
             elif is_spider:
                 base_shift = int(spriteHeight * 0.42)
                 distance_boost = int(max(0, 80 - spriteHeight) * 0.35) if spriteHeight < 80 else 0

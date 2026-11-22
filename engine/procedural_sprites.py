@@ -274,28 +274,28 @@ def create_chest_texture(open_lid=False):
     tex = 256
     surf = pygame.Surface((tex, tex), pygame.SRCALPHA)
     wood, wood_dark, wood_light = (122, 78, 38), (86, 54, 26), (150, 100, 50)
+    inner_wood = (66, 40, 18)
     iron = (105, 105, 115)
     body_top = 110
 
-    # grounded shadow
-    pygame.draw.ellipse(surf, (20, 18, 15, 90), (28, 232, 200, 22))
+    # grounded shadow that reaches the very bottom edge of the sprite
+    pygame.draw.ellipse(surf, (15, 13, 10, 110), (24, 236, 208, 20))
 
     # main body with vertical planks
-    pygame.draw.rect(surf, wood_dark, (38, body_top, 180, 112), border_radius=6)
-    pygame.draw.rect(surf, wood, (44, body_top, 168, 106), border_radius=6)
+    pygame.draw.rect(surf, wood_dark, (38, body_top, 180, 124), border_radius=6)
+    pygame.draw.rect(surf, wood, (44, body_top, 168, 118), border_radius=6)
     for i in range(1, 4):
         pygame.draw.line(surf, wood_dark, (44 + i * 42, body_top + 4),
-                         (44 + i * 42, body_top + 102), 2)
+                         (44 + i * 42, body_top + 114), 2)
 
     if open_lid:
-        # dark interior + tilted lid peeking out behind the body
-        pygame.draw.rect(surf, (25, 16, 8), (44, body_top - 26, 168, 30), border_radius=4)
-        lid_back = pygame.Surface((180, 46), pygame.SRCALPHA)
-        pygame.draw.rect(lid_back, wood_dark, (0, 0, 180, 46), border_radius=8)
-        pygame.draw.rect(lid_back, wood_light, (4, 4, 172, 38), border_radius=8)
-        lid_back = pygame.transform.rotate(lid_back, 12)
-        surf.blit(lid_back, (36, body_top - 66))
-        # gold glints inside
+        # dark interior opening
+        pygame.draw.rect(surf, (22, 14, 7), (44, body_top - 28, 168, 32), border_radius=4)
+        # lid standing fully upright behind the chest, interior facing us
+        pygame.draw.rect(surf, wood_dark, (42, 30, 172, 54), border_radius=6)
+        pygame.draw.rect(surf, inner_wood, (48, 36, 160, 42), border_radius=6)
+        pygame.draw.rect(surf, iron, (42, 70, 172, 10))
+        # gold glints inside the opening
         pygame.draw.circle(surf, (250, 210, 90), (86, body_top - 14), 6)
         pygame.draw.circle(surf, (250, 210, 90), (128, body_top - 10), 4)
     else:
@@ -304,12 +304,18 @@ def create_chest_texture(open_lid=False):
         pygame.draw.rect(surf, wood, (44, 68, 168, 44), border_radius=6)
         pygame.draw.rect(surf, wood_light, (44, 68, 168, 18), border_radius=6)
 
-    # iron bands + lock plate
+    # iron band at body top
     pygame.draw.rect(surf, iron, (38, body_top - 6, 180, 10))
     if not open_lid:
         pygame.draw.rect(surf, iron, (38, 96, 180, 10))
-    pygame.draw.rect(surf, iron, (112, 84, 34, 40), border_radius=4)
-    pygame.draw.circle(surf, (210, 210, 90), (129, 106), 4)
+
+    # hasp: across the seam when closed, hanging loose when open
+    if open_lid:
+        pygame.draw.rect(surf, iron, (116, 138, 26, 34), border_radius=4)
+        pygame.draw.circle(surf, (210, 210, 90), (129, 164), 4)
+    else:
+        pygame.draw.rect(surf, iron, (112, 84, 34, 40), border_radius=4)
+        pygame.draw.circle(surf, (210, 210, 90), (129, 106), 4)
     return surf
 
 
