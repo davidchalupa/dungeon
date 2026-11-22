@@ -264,3 +264,68 @@ def get_cached_procedural_slime(width, height, body_color, anim_phase):
     scaled_surf = pygame.transform.smoothscale(base_surf, (target_w, target_h))
     goblin_ghost_surface_cache[key] = scaled_surf
     return scaled_surf
+
+
+# ==========================================
+# CHEST SPRITES
+# ==========================================
+def create_chest_texture(open_lid=False):
+    """Procedural treasure chest on a transparent background, closed or open."""
+    tex = 256
+    surf = pygame.Surface((tex, tex), pygame.SRCALPHA)
+    wood, wood_dark, wood_light = (122, 78, 38), (86, 54, 26), (150, 100, 50)
+    iron = (105, 105, 115)
+    body_top = 110
+
+    # grounded shadow
+    pygame.draw.ellipse(surf, (20, 18, 15, 90), (28, 232, 200, 22))
+
+    # main body with vertical planks
+    pygame.draw.rect(surf, wood_dark, (38, body_top, 180, 112), border_radius=6)
+    pygame.draw.rect(surf, wood, (44, body_top, 168, 106), border_radius=6)
+    for i in range(1, 4):
+        pygame.draw.line(surf, wood_dark, (44 + i * 42, body_top + 4),
+                         (44 + i * 42, body_top + 102), 2)
+
+    if open_lid:
+        # dark interior + tilted lid peeking out behind the body
+        pygame.draw.rect(surf, (25, 16, 8), (44, body_top - 26, 168, 30), border_radius=4)
+        lid_back = pygame.Surface((180, 46), pygame.SRCALPHA)
+        pygame.draw.rect(lid_back, wood_dark, (0, 0, 180, 46), border_radius=8)
+        pygame.draw.rect(lid_back, wood_light, (4, 4, 172, 38), border_radius=8)
+        lid_back = pygame.transform.rotate(lid_back, 12)
+        surf.blit(lid_back, (36, body_top - 66))
+        # gold glints inside
+        pygame.draw.circle(surf, (250, 210, 90), (86, body_top - 14), 6)
+        pygame.draw.circle(surf, (250, 210, 90), (128, body_top - 10), 4)
+    else:
+        # domed closed lid
+        pygame.draw.rect(surf, wood_dark, (38, 62, 180, 56), border_radius=6)
+        pygame.draw.rect(surf, wood, (44, 68, 168, 44), border_radius=6)
+        pygame.draw.rect(surf, wood_light, (44, 68, 168, 18), border_radius=6)
+
+    # iron bands + lock plate
+    pygame.draw.rect(surf, iron, (38, body_top - 6, 180, 10))
+    if not open_lid:
+        pygame.draw.rect(surf, iron, (38, 96, 180, 10))
+    pygame.draw.rect(surf, iron, (112, 84, 34, 40), border_radius=4)
+    pygame.draw.circle(surf, (210, 210, 90), (129, 106), 4)
+    return surf
+
+
+CHEST_TEXTURES = {
+    False: create_chest_texture(False),
+    True: create_chest_texture(True),
+}
+
+_CHEST_SPRITE_CACHE = {}
+
+
+def get_cached_chest_sprite(w, h, open_lid=False):
+    """Size-cached chest sprite with the same pattern as procedural_sprites."""
+    key = (w, h, bool(open_lid))
+    if key not in _CHEST_SPRITE_CACHE:
+        base = CHEST_TEXTURES[bool(open_lid)]
+        _CHEST_SPRITE_CACHE[key] = pygame.transform.scale(
+            base, (max(1, w), max(1, h)))
+    return _CHEST_SPRITE_CACHE[key]

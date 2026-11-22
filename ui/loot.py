@@ -39,7 +39,8 @@ def handle_loot_key(event, party_members, selected_hero_index, loot_items):
     return False, selected_hero_index, None
 
 
-def draw_loot_dialog(surface, party_members, selected_hero_index, loot_items, enemy_name="Enemy"):
+def draw_loot_dialog(surface, party_members, selected_hero_index, loot_items,
+                     enemy_name="Enemy", gold_amount=0):
     """
     Renders the post-combat loot screen with drag-and-drop into party inventories
     and character switching tabs.
@@ -62,6 +63,10 @@ def draw_loot_dialog(surface, party_members, selected_hero_index, loot_items, en
     pygame.draw.rect(surface, (180, 140, 70), loot_panel_rect, 3)
 
     title_loot = font_large.render(f"{enemy_name} Spoils", True, (240, 200, 100))
+    if gold_amount > 0:
+        gold_lbl = font_med.render(f"Gold: {gold_amount}", True, (255, 220, 120))
+        surface.blit(gold_lbl, (loot_panel_rect.right - 20 - gold_lbl.get_width(),
+                                loot_panel_rect.y + 20))
     surface.blit(title_loot, (loot_panel_rect.x + 20, loot_panel_rect.y + 15))
     pygame.draw.line(
         surface, (90, 80, 60),

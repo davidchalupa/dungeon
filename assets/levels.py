@@ -91,6 +91,14 @@ LEVELS = {
             {"type": "cave_spider",     "x": 15.5, "y": 9.5},
             {"type": "cave_spider",     "x": 3.5, "y": 11.5},
         ],
+        "chests": [
+            {
+                "x": 16.5, "y": 2.5,  # reachable pocket off the top passage
+                "gold_range": (200, 300),  # randomized at load time
+                "item_count": 3,  # random items drawn from ITEMS
+                "item_pool": None,  # None = entire item collection
+            },
+        ],
     },
     4: {
         "name": "The Sunlit Clearing",

@@ -29,6 +29,8 @@ from ui.training_hall import draw_training_hall_dialog, handle_training_hall_key
 from assets import cell_types
 from engine.movement import handle_player_movement
 from engine.raycasting import cast_rays
+from engine.procedural_sprites import get_cached_chest_sprite
+from assets.items import ITEMS, initialize_item_assets, get_item
 
 
 # Initialize Pygame
@@ -100,8 +102,24 @@ def _expand_opponents(opponent_list):
         expanded.append(full_opp)
     return expanded
 
-# Initialize opponents for starting level
+def _expand_chests(chest_list):
+    """Fills chest shorthand with randomized gold and items at level load."""
+    expanded = []
+    for chest in chest_list:
+        pool = chest.get("item_pool") or list(ITEMS.keys())
+        count = min(chest.get("item_count", 3), len(pool))
+        expanded.append({
+            "x": chest["x"],
+            "y": chest["y"],
+            "gold": random.randint(*chest.get("gold_range", (0, 0))),
+            "items": [get_item(item_id) for item_id in random.sample(pool, count)],
+            "open": False,
+        })
+    return expanded
+
+# Initialize opponents and chests for starting level
 opponents = _expand_opponents(level_data["opponents"])
+chests = _expand_chests(level_data.get("chests", []))
 
 posX, posY = 1.5, 1.5
 dirX, dirY = -1.0, 0.0
@@ -123,12 +141,14 @@ combat_message = "Exploring the dungeon... Press [R] to Rest."
 attack_flash_timer = 0
 spell_effect_timer = 0
 food_portions = 20
-gold = 0
+gold = 200
 shop_visible = False
 loot_visible = False
 loot_items = []
 loot_source_name = ""
 training_hall_visible = False
+chests = []
+loot_gold = 0
 
 floor_kind_lut = None
 floor_luts = []
@@ -137,7 +157,7 @@ floor_luts = []
 def load_level(level_id):
     global current_level_id, level_data, WORLD_MAP
     global active_texture_id, posX, posY
-    global dirX, dirY, planeX, planeY, opponents, in_combat, current_opponent, combat_message
+    global dirX, dirY, planeX, planeY, opponents, in_combat, current_opponent, combat_message, chests
     global floor_map_array, floor_tex_arrays
     global floor_kind_lut, floor_luts
 
@@ -152,6 +172,7 @@ def load_level(level_id):
     planeX, planeY = 0.0, 0.4
 
     opponents = _expand_opponents(level_data["opponents"])
+    chests = _expand_chests(level_data.get("chests", []))
     in_combat = False
     current_opponent = None
     combat_message = "Exploring the dungeon... Press [R] to Rest."
@@ -172,12 +193,13 @@ def load_level(level_id):
 
 def _trigger_enemy_drop(opponent):
     """Rolls for loot when an opponent is slain and opens the loot popup if an item drops."""
-    global loot_visible, loot_items, loot_source_name
+    global loot_visible, loot_items, loot_source_name, loot_gold
     drop_chance = opponent.get("drop_chance", 0.0)
     drop_pool = opponent.get("drop_pool", [])
     if drop_pool and random.random() < drop_chance:
         dropped_id = random.choice(drop_pool)
         loot_items = [get_item(dropped_id)]
+        loot_gold = 0
         loot_source_name = opponent.get("name", "Enemy")
         loot_visible = True
         return f" Dropped {loot_items[0]['name']}!"
@@ -316,93 +338,95 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
             fallback_color = (130, 130, 140) if side == 0 else (100, 100, 110)
             pygame.draw.line(screen, fallback_color, (x, drawStart), (x, drawEnd))
 
-    # Sort opponents by distance (Painter's Algorithm)
-    sorted_opponents = sorted(opponents, key=lambda o: math.hypot(o["x"] - posX, o["y"] - posY), reverse=True)
+    # Sort renderable sprites by distance (Painter's Algorithm)
+    renderables = [("opp", o) for o in opponents if o["alive"]] + [("chest", c) for c in chests]
+    renderables.sort(key=lambda e: math.hypot(e[1]["x"] - posX, e[1]["y"] - posY), reverse=True)
 
-    # Render opponents/sprites using procedural factory
-    for opp in sorted_opponents:
-        if opp["alive"]:
-            spriteX = opp["x"] - posX
-            spriteY = opp["y"] - posY
+    for ent_kind, ent in renderables:
+        spriteX = ent["x"] - posX
+        spriteY = ent["y"] - posY
 
-            invDet = 1.0 / (planeX * dirY - dirX * planeY)
-            transformX = invDet * (dirY * spriteX - dirX * spriteY)
-            transformY = invDet * (-planeY * spriteX + planeX * spriteY)
+        invDet = 1.0 / (planeX * dirY - dirX * planeY)
+        transformX = invDet * (dirY * spriteX - dirX * spriteY)
+        transformY = invDet * (-planeY * spriteX + planeX * spriteY)
 
-            if transformY > 0.2:
-                screenX = int((RENDER_WIDTH / 2) * (1.0 + transformX / transformY))
+        if transformY > 0.2:
+            screenX = int((RENDER_WIDTH / 2) * (1.0 + transformX / transformY))
 
-                is_spider = opp.get("sprite") == "spider"
-                is_slime = opp.get("sprite") == "slime"
+            is_chest = ent_kind == "chest"
+            is_spider = ent_kind == "opp" and ent.get("sprite") == "spider"
+            is_slime = ent_kind == "opp" and ent.get("sprite") == "slime"
 
-                if is_spider:
-                    sprite_scale = 0.55
-                elif is_slime:
-                    sprite_scale = 0.65
-                else:
-                    sprite_scale = 1.35
+            if is_chest:
+                sprite_scale = 0.5
+            elif is_spider:
+                sprite_scale = 0.55
+            elif is_slime:
+                sprite_scale = 0.65
+            else:
+                sprite_scale = 1.35
 
-                spriteHeight = abs(int(RENDER_HEIGHT / transformY * sprite_scale))
-                spriteWidth = abs(int(RENDER_HEIGHT / transformY * sprite_scale))
+            spriteHeight = abs(int(RENDER_HEIGHT / transformY * sprite_scale))
+            spriteWidth = abs(int(RENDER_HEIGHT / transformY * sprite_scale))
 
-                # --- Shift bounding box down so entities sit flush on the floor ---
-                if is_spider:
-                    base_shift = int(spriteHeight * 0.42)
-                    distance_boost = int(max(0, 80 - spriteHeight) * 0.35) if spriteHeight < 80 else 0
-                    vertical_shift = base_shift + distance_boost
-                elif is_slime:
-                    base_shift = int(spriteHeight * 0.38)
-                    distance_boost = int(max(0, 80 - spriteHeight) * 0.30) if spriteHeight < 80 else 0
-                    vertical_shift = base_shift + distance_boost
-                else:
-                    vertical_shift = 0
+            # --- Shift bounding box down so entities sit flush on the floor ---
+            if is_chest:
+                vertical_shift = int(spriteHeight * 0.5)
+            elif is_spider:
+                base_shift = int(spriteHeight * 0.42)
+                distance_boost = int(max(0, 80 - spriteHeight) * 0.35) if spriteHeight < 80 else 0
+                vertical_shift = base_shift + distance_boost
+            elif is_slime:
+                base_shift = int(spriteHeight * 0.38)
+                distance_boost = int(max(0, 80 - spriteHeight) * 0.30) if spriteHeight < 80 else 0
+                vertical_shift = base_shift + distance_boost
+            else:
+                vertical_shift = 0
 
-                drawStartY = max(0, (RENDER_HEIGHT - spriteHeight) // 2 + vertical_shift)
-                drawEndY = min(RENDER_HEIGHT, (RENDER_HEIGHT + spriteHeight) // 2 + vertical_shift)
-                drawStartX = max(0, screenX - spriteWidth // 2)
-                drawEndX = min(RENDER_WIDTH, screenX + spriteWidth // 2)
+            drawStartY = max(0, (RENDER_HEIGHT - spriteHeight) // 2 + vertical_shift)
+            drawEndY = min(RENDER_HEIGHT, (RENDER_HEIGHT + spriteHeight) // 2 + vertical_shift)
+            drawStartX = max(0, screenX - spriteWidth // 2)
+            drawEndX = min(RENDER_WIDTH, screenX + spriteWidth // 2)
 
-                if drawEndX <= drawStartX or drawEndY <= drawStartY:
-                    continue
+            if drawEndX <= drawStartX or drawEndY <= drawStartY:
+                continue
 
-                visible = False
-                check_stripes = [drawStartX, screenX, drawEndX - 1]
-                for stripe in check_stripes:
-                    if 0 <= stripe < RENDER_WIDTH:
-                        if transformY <= ray_cache[stripe]["perpWallDist"]:
-                            visible = True
-                            break
+            visible = False
+            check_stripes = [drawStartX, screenX, drawEndX - 1]
+            for stripe in check_stripes:
+                if 0 <= stripe < RENDER_WIDTH:
+                    if transformY <= ray_cache[stripe]["perpWallDist"]:
+                        visible = True
+                        break
+            if not visible:
+                continue
 
-                if not visible:
-                    continue
+            is_current = ent_kind == "opp" and in_combat and current_opponent == ent
+            flashing = is_current and (attack_flash_timer > 0 or spell_effect_timer > 0)
 
-                is_current = in_combat and current_opponent == opp
-                flashing = is_current and (attack_flash_timer > 0 or spell_effect_timer > 0)
+            if is_chest:
+                ghost_surf = get_cached_chest_sprite(
+                    drawEndX - drawStartX, drawEndY - drawStartY, ent["open"])
+            elif is_spider:
+                anim_phase = (pygame.time.get_ticks() // 40) % SPIDER_ANIM_PHASES
+                spider_color = (180, 50, 40) if flashing else (45, 42, 40)
+                ghost_surf = get_cached_procedural_cave_spider(
+                    drawEndX - drawStartX, drawEndY - drawStartY,
+                    spider_color, anim_phase)
+            elif is_slime:
+                anim_phase = (pygame.time.get_ticks() // 120) % SLIME_ANIM_PHASES
+                slime_color = (230, 80, 180) if flashing else (50, 210, 100)
+                ghost_surf = get_cached_procedural_slime(
+                    drawEndX - drawStartX, drawEndY - drawStartY,
+                    slime_color, anim_phase)
+            else:
+                body_color = (200, 60, 60) if flashing else (70, 190, 160)
+                breath = int(math.sin(pygame.time.get_ticks() * 0.008 + ent["x"]) * 6)
+                ghost_surf = get_cached_procedural_goblin_ghost(
+                    drawEndX - drawStartX, drawEndY - drawStartY,
+                    body_color, breath)
 
-                if is_spider:
-                    anim_phase = (pygame.time.get_ticks() // 40) % SPIDER_ANIM_PHASES
-                    spider_color = (180, 50, 40) if flashing else (45, 42, 40)
-                    ghost_surf = get_cached_procedural_cave_spider(
-                        drawEndX - drawStartX, drawEndY - drawStartY,
-                        spider_color, anim_phase,
-                    )
-                elif is_slime:
-                    anim_phase = (pygame.time.get_ticks() // 120) % SLIME_ANIM_PHASES
-                    slime_color = (230, 80, 180) if flashing else (50, 210,
-                                                                   100)  # Vibrant green, turns magenta when attacked!
-                    ghost_surf = get_cached_procedural_slime(
-                        drawEndX - drawStartX, drawEndY - drawStartY,
-                        slime_color, anim_phase,
-                    )
-                else:
-                    body_color = (200, 60, 60) if flashing else (70, 190, 160)
-                    breath = int(math.sin(pygame.time.get_ticks() * 0.008 + opp["x"]) * 6)
-                    ghost_surf = get_cached_procedural_goblin_ghost(
-                        drawEndX - drawStartX, drawEndY - drawStartY,
-                        body_color, breath,
-                    )
-
-                screen.blit(ghost_surf, (drawStartX, drawStartY))
+            screen.blit(ghost_surf, (drawStartX, drawStartY))
 
     if attack_flash_timer > 0:
         attack_flash_timer -= 1
@@ -552,7 +576,8 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
             combat_message = shop_msg
     elif loot_visible:
         selected_hero_index, loot_msg = draw_loot_dialog(
-            game_surface, party_members, selected_hero_index, loot_items, loot_source_name
+            game_surface, party_members, selected_hero_index,
+            loot_items, loot_source_name, loot_gold
         )
         if loot_msg:
             combat_message = loot_msg
@@ -718,6 +743,7 @@ while running:
                 if should_close:
                     loot_visible = False
                     loot_items = []
+                    loot_gold = 0
                 if loot_msg:
                     combat_message = loot_msg
             else:
@@ -770,31 +796,47 @@ while running:
                     elif event.key == pygame.K_m:  # Toggle map
                         map_visible = True
                     elif event.key == pygame.K_SPACE:
-                        # Check ahead incrementally up to 2.0 units for an interactive door
-                        target_cell = None
-                        for dist in [0.5, 1.0, 1.5, 2.0]:
-                            cx = int(posX + dirX * dist)
-                            cy = int(posY + dirY * dist)
-                            if 0 <= cx < len(WORLD_MAP[0]) and 0 <= cy < len(WORLD_MAP):
-                                if WORLD_MAP[cy][cx] in (4, 7, 8):
-                                    target_cell = (cx, cy)
-                                    break
-
-                        if target_cell:
-                            doors_config = level_data.get("doors", {})
-                            action = doors_config.get(target_cell)
-                            if action == "blacksmith":
-                                shop_visible = True
-                                combat_message = "Entered the Blacksmith Shop."
-                            elif action == "training_hall":
-                                training_hall_visible = True
-                                combat_message = "Entered the Training Hall."
-                            elif action:
-                                combat_message = f"This door leads to {action} (coming soon!)."
-                            else:
-                                combat_message = "This door is locked or leads nowhere."
+                        # Open a chest if one is within reach
+                        chest_hit = None
+                        for chest in chests:
+                            if not chest["open"] and math.hypot(
+                                    chest["x"] - posX, chest["y"] - posY) <= 1.5:
+                                chest_hit = chest
+                                break
+                        if chest_hit:
+                            chest_hit["open"] = True
+                            gold += chest_hit["gold"]
+                            loot_gold = chest_hit["gold"]
+                            loot_items = list(chest_hit["items"])
+                            loot_source_name = "Treasure Chest"
+                            loot_visible = True
+                            combat_message = f"You open the chest and find {chest_hit['gold']} gold!"
                         else:
-                            combat_message = "Nothing to interact with nearby."
+                            # Check ahead incrementally up to 2.0 units for an interactive door
+                            target_cell = None
+                            for dist in [0.5, 1.0, 1.5, 2.0]:
+                                cx = int(posX + dirX * dist)
+                                cy = int(posY + dirY * dist)
+                                if 0 <= cx < len(WORLD_MAP[0]) and 0 <= cy < len(WORLD_MAP):
+                                    if WORLD_MAP[cy][cx] in (4, 7, 8):
+                                        target_cell = (cx, cy)
+                                        break
+
+                            if target_cell:
+                                doors_config = level_data.get("doors", {})
+                                action = doors_config.get(target_cell)
+                                if action == "blacksmith":
+                                    shop_visible = True
+                                    combat_message = "Entered the Blacksmith Shop."
+                                elif action == "training_hall":
+                                    training_hall_visible = True
+                                    combat_message = "Entered the Training Hall."
+                                elif action:
+                                    combat_message = f"This door leads to {action} (coming soon!)."
+                                else:
+                                    combat_message = "This door is locked or leads nowhere."
+                            else:
+                                combat_message = "Nothing to interact with nearby."
 
                 if in_combat and current_opponent and current_opponent["alive"]:
                     if current_actor and current_actor != current_opponent:
