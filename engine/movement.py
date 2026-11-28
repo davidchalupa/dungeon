@@ -11,7 +11,7 @@ PLAYER_RADIUS = 0.22
 # Chest colliders, registered by dungeon.py at level load (list of (x, y) centers).
 # Same sync pattern as combat.WORLD_MAP.
 CHEST_COLLIDERS = []
-CHEST_BLOCK_RADIUS = 0.5  # chest's own half-extent
+CHEST_BLOCK_RADIUS = 0.75
 
 
 def _chests_clear(x, y):
