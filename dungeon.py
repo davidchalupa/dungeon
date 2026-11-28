@@ -395,42 +395,49 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
             if drawEndX <= drawStartX or drawEndY <= drawStartY:
                 continue
 
-            visible = False
-            check_stripes = [drawStartX, screenX, drawEndX - 1]
-            for stripe in check_stripes:
-                if 0 <= stripe < RENDER_WIDTH:
-                    if transformY <= ray_cache[stripe]["perpWallDist"]:
-                        visible = True
-                        break
-            if not visible:
-                continue
+            surf_w = drawEndX - drawStartX
+            surf_h = drawEndY - drawStartY
 
             is_current = ent_kind == "opp" and in_combat and current_opponent == ent
             flashing = is_current and (attack_flash_timer > 0 or spell_effect_timer > 0)
 
             if is_chest:
-                ghost_surf = get_cached_chest_sprite(
-                    drawEndX - drawStartX, drawEndY - drawStartY, ent["open"])
+                ghost_surf = get_cached_chest_sprite(surf_w, surf_h, ent["open"])
             elif is_spider:
                 anim_phase = (pygame.time.get_ticks() // 40) % SPIDER_ANIM_PHASES
                 spider_color = (180, 50, 40) if flashing else (45, 42, 40)
                 ghost_surf = get_cached_procedural_cave_spider(
-                    drawEndX - drawStartX, drawEndY - drawStartY,
-                    spider_color, anim_phase)
+                    surf_w, surf_h, spider_color, anim_phase
+                )
             elif is_slime:
                 anim_phase = (pygame.time.get_ticks() // 120) % SLIME_ANIM_PHASES
                 slime_color = (230, 80, 180) if flashing else (50, 210, 100)
                 ghost_surf = get_cached_procedural_slime(
-                    drawEndX - drawStartX, drawEndY - drawStartY,
-                    slime_color, anim_phase)
+                    surf_w, surf_h, slime_color, anim_phase
+                )
             else:
                 body_color = (200, 60, 60) if flashing else (70, 190, 160)
                 breath = int(math.sin(pygame.time.get_ticks() * 0.008 + ent["x"]) * 6)
                 ghost_surf = get_cached_procedural_goblin_ghost(
-                    drawEndX - drawStartX, drawEndY - drawStartY,
-                    body_color, breath)
+                    surf_w, surf_h, body_color, breath
+                )
 
-            screen.blit(ghost_surf, (drawStartX, drawStartY))
+            # Clip horizontally against per-column wall distances, batching contiguous visible columns
+            span_start = None
+            for x in range(drawStartX, drawEndX):
+                col_visible = (0 <= x < RENDER_WIDTH) and (transformY <= ray_cache[x]["perpWallDist"] + 1e-4)
+                if col_visible and span_start is None:
+                    span_start = x
+                elif not col_visible and span_start is not None:
+                    src_x = span_start - drawStartX
+                    span_w = x - span_start
+                    screen.blit(ghost_surf.subsurface((src_x, 0, span_w, surf_h)), (span_start, drawStartY))
+                    span_start = None
+
+            if span_start is not None:
+                src_x = span_start - drawStartX
+                span_w = drawEndX - span_start
+                screen.blit(ghost_surf.subsurface((src_x, 0, span_w, surf_h)), (span_start, drawStartY))
 
     if attack_flash_timer > 0:
         attack_flash_timer -= 1
