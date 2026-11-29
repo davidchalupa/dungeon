@@ -71,6 +71,26 @@ ITEMS = {
         "path": "images/bardiche.png",
         "price": 180,
     },
+    "hand_axe": {
+        "name": "Hand axe",
+        "type": "weapon",
+        "two_handed": True,
+        "min_atk": 7,
+        "max_atk": 10,
+        "allowed_classes": ["Warrior", "Ranger"],
+        "path": "images/hand-axe.png",
+        "price": 130,
+    },
+    "nunchaku": {
+        "name": "Nunchaku",
+        "type": "weapon",
+        "two_handed": True,
+        "min_atk": 4,
+        "max_atk": 12,
+        "allowed_classes": ["Warrior"],
+        "path": "images/nunchaku.png",
+        "price": 100,
+    },
 }
 
 ITEM_ICONS = {}
