@@ -36,3 +36,9 @@ hand axe
 
 nunchaku
 "Pixel art icon of two parallel wooden sticks connected at the top by a short gray chain, martial arts nunchaku weapon, vertical orientation, centered. Clean outlines, high quality pixel art, suitable for a 16-bit RPG inventory. Size: 40x40 pixels. White background."
+
+Healing potion
+"Pixel art icon of a classic glass healing potion vial, round bulb filled with glowing crimson red liquid, short neck with brown cork stopper, centered upright. Clean outlines, high quality pixel art, suitable for a 16-bit RPG inventory. Size: 40x40 pixels. White background."
+
+Mana potion
+"Pixel art icon of a classic glass mana potion flask, tapered bottle filled with glowing sapphire blue liquid, short neck with brown cork stopper, centered upright. Clean outlines, high quality pixel art, suitable for a 16-bit RPG inventory. Size: 40x40 pixels. White background."

@@ -19,6 +19,16 @@ shield_slot_rect = pygame.Rect(0, 0, 0, 0)
 silhouette_drop_rect = pygame.Rect(0, 0, 0, 0)
 inv_slot_rects = []
 
+_last_potion_message = None
+
+
+def consume_last_potion_message():
+    """Returns and clears the latest potion consumption status message, if any."""
+    global _last_potion_message
+    msg = _last_potion_message
+    _last_potion_message = None
+    return msg
+
 
 # ==========================================
 # PARTY UI RENDER (Seamless Bottom Bar)
@@ -211,7 +221,7 @@ def draw_spell_book(surface, hero):
 # ==========================================
 def draw_character_subscreen(surface, hero):
     global _dragged_item, _drag_source, _prev_mouse_pressed
-    global armor_slot_rect, weapon_slot_rect, silhouette_drop_rect, inv_slot_rects
+    global armor_slot_rect, weapon_slot_rect, silhouette_drop_rect, inv_slot_rects, _last_potion_message
 
     font_med, font_large, _ = get_fonts()
     w = surface.get_width()
@@ -396,6 +406,33 @@ def draw_character_subscreen(surface, hero):
                 # Target hero inventory is full, return item to source
                 _return_item(hero, _dragged_item, _drag_source)
                 target_placed = True
+        elif _dragged_item.get("type") == "potion" and silhouette_drop_rect.collidepoint(mouse_pos):
+            if "heal" in _dragged_item:
+                if hero["hp"] <= 0:
+                    _last_potion_message = f"{hero['name']} is fainted and cannot drink a {_dragged_item['name'].lower()}!"
+                    _return_item(hero, _dragged_item, _drag_source)
+                elif hero["hp"] >= hero["max_hp"]:
+                    _last_potion_message = f"{hero['name']} is already at full HP!"
+                    _return_item(hero, _dragged_item, _drag_source)
+                else:
+                    healed = min(_dragged_item["heal"], hero["max_hp"] - hero["hp"])
+                    hero["hp"] += healed
+                    hero["heal_flash"] = 30
+                    _last_potion_message = f"{hero['name']} drinks a Healing potion and recovers {healed} HP!"
+                target_placed = True
+            elif "mana" in _dragged_item:
+                max_mp = hero.get("max_mp", 0)
+                if max_mp <= 0:
+                    _last_potion_message = f"{hero['name']} has no mana pool!"
+                    _return_item(hero, _dragged_item, _drag_source)
+                elif hero.get("mp", 0) >= max_mp:
+                    _last_potion_message = f"{hero['name']} is already at full Mana!"
+                    _return_item(hero, _dragged_item, _drag_source)
+                else:
+                    restored = min(_dragged_item["mana"], max_mp - hero.get("mp", 0))
+                    hero["mp"] = hero.get("mp", 0) + restored
+                    _last_potion_message = f"{hero['name']} drinks a Mana potion and restores {restored} MP!"
+                target_placed = True
         else:
             item_is_weapon = "min_atk" in _dragged_item or _dragged_item.get("type") == "weapon"
             item_is_shield = _dragged_item.get("type") == "shield"
@@ -529,6 +566,10 @@ def draw_character_subscreen(surface, hero):
                     hover_stats = f"Atk: {item['min_atk']}-{item['max_atk']}"
                 elif "min_def" in item:
                     hover_stats = f"Def: {item['min_def']}-{item['max_def']}"
+                elif item.get("type") == "potion" and "heal" in item:
+                    hover_stats = f"Restores {item['heal']} HP (Drag to body)"
+                elif item.get("type") == "potion" and "mana" in item:
+                    hover_stats = f"Restores {item['mana']} MP (Drag to body)"
                 elif item.get("type") == "ring":
                     hover_stats = "Accessory (Ring)"
                 else:

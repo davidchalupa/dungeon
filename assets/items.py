@@ -91,6 +91,22 @@ ITEMS = {
         "path": "images/nunchaku.png",
         "price": 100,
     },
+    "healing_potion": {
+        "name": "Healing potion",
+        "type": "potion",
+        "heal": 10,
+        "allowed_classes": ["Warrior", "Ranger", "Mage"],
+        "path": "images/healing-potion.png",
+        "price": 10,
+    },
+    "mana_potion": {
+        "name": "Mana potion",
+        "type": "potion",
+        "mana": 10,
+        "allowed_classes": ["Warrior", "Ranger", "Mage"],
+        "path": "images/mana-potion.png",
+        "price": 10,
+    },
 }
 
 ITEM_ICONS = {}

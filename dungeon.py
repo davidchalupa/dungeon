@@ -20,7 +20,7 @@ from engine.procedural_sprites import (
     get_cached_procedural_cave_spider, SPIDER_ANIM_PHASES,
     get_cached_procedural_slime, SLIME_ANIM_PHASES,
 )
-from ui.hud import draw_party_ui, draw_character_subscreen, draw_spell_book
+from ui.hud import draw_party_ui, draw_character_subscreen, draw_spell_book, consume_last_potion_message
 from ui.common import VIRTUAL_HEIGHT, VIRTUAL_WIDTH, initialize_fonts, check_party_portrait_click
 from ui.map import draw_map
 from ui.shop import draw_shop_dialog, handle_shop_key
@@ -937,6 +937,12 @@ while running:
             combat.start_combat_round(current_opponent)
 
     game_surface, combat_message, gold = render_game(screen, game_surface, combat_message, gold, selected_hero_index)
+
+    potion_msg = consume_last_potion_message()
+    if potion_msg:
+        combat_message = potion_msg
+        if in_combat and viewing_character is not None:
+            combat.turn_index += 1
 
     # ==========================================
     # ASPECT-RATIO PRESERVED SCALING & CENTERING
