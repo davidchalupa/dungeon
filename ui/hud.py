@@ -408,17 +408,18 @@ def draw_character_subscreen(surface, hero):
                 target_placed = True
         elif _dragged_item.get("type") == "potion" and silhouette_drop_rect.collidepoint(mouse_pos):
             if "heal" in _dragged_item:
-                if hero["hp"] <= 0:
-                    _last_potion_message = f"{hero['name']} is fainted and cannot drink a {_dragged_item['name'].lower()}!"
-                    _return_item(hero, _dragged_item, _drag_source)
-                elif hero["hp"] >= hero["max_hp"]:
+                if hero["hp"] >= hero["max_hp"]:
                     _last_potion_message = f"{hero['name']} is already at full HP!"
                     _return_item(hero, _dragged_item, _drag_source)
                 else:
+                    was_fainted = hero["hp"] <= 0
                     healed = min(_dragged_item["heal"], hero["max_hp"] - hero["hp"])
                     hero["hp"] += healed
                     hero["heal_flash"] = 30
-                    _last_potion_message = f"{hero['name']} drinks a Healing potion and recovers {healed} HP!"
+                    if was_fainted:
+                        _last_potion_message = f"{hero['name']} drinks a Healing potion, revives, and recovers {healed} HP!"
+                    else:
+                        _last_potion_message = f"{hero['name']} drinks a Healing potion and recovers {healed} HP!"
                 target_placed = True
             elif "mana" in _dragged_item:
                 max_mp = hero.get("max_mp", 0)
