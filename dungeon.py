@@ -651,12 +651,17 @@ while running:
                         selected_hero_index = clicked_idx
                         combat_message = f"Selected {target_hero['name']} for training."
 
-                    # 3. Character Subscreen Active (Switch active character sheet view)
+                    # 3. Shop Active (Switch customer directly from bottom portraits)
+                    elif shop_visible:
+                        selected_hero_index = clicked_idx
+                        combat_message = f"Shopping with {target_hero['name']}."
+
+                    # 4. Character Subscreen Active (Switch active character sheet view)
                     elif viewing_character is not None:
                         viewing_character = clicked_idx
                         selected_hero_index = clicked_idx  # Keep selected hero in sync
 
-                    # 4. Normal Exploration / Selection Mode
+                    # 5. Normal Exploration / Selection Mode
                     elif not in_combat and viewing_spell_book is None and not map_visible and not resting_confirmation and not shop_visible:
                         if target_hero["hp"] > 0:
                             if selected_hero_index == clicked_idx:
@@ -665,7 +670,6 @@ while running:
                                 selected_hero_index = clicked_idx  # Select hero
                         else:
                             combat_message = f"{target_hero['name']} is fainted and cannot be selected!"
-
         elif event.type == pygame.KEYDOWN:
             if event.key == pygame.K_F11:
                 is_fullscreen = not is_fullscreen
@@ -734,11 +738,18 @@ while running:
                 if viewing_character is not None:
                     selected_hero_index = viewing_character
             elif shop_visible:
-                should_close, gold, shop_msg = handle_shop_key(event, gold)
-                if should_close:
-                    shop_visible = False
-                if shop_msg:
-                    combat_message = shop_msg
+                key_map = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2, pygame.K_4: 3}
+                if event.key in key_map:
+                    target_idx = key_map[event.key]
+                    if target_idx < len(party_members):
+                        selected_hero_index = target_idx
+                        combat_message = f"Shopping with {party_members[target_idx]['name']}."
+                else:
+                    should_close, gold, shop_msg = handle_shop_key(event, gold)
+                    if should_close:
+                        shop_visible = False
+                    if shop_msg:
+                        combat_message = shop_msg
             elif training_hall_visible:
                 should_close, gold, selected_hero_index, hall_msg = handle_training_hall_key(
                     event, party_members, selected_hero_index, gold

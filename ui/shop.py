@@ -64,17 +64,33 @@ def handle_shop_key(event, player_gold):
         return False, player_gold, None
 
     if event.key == pygame.K_ESCAPE:
-        if _shop_dragged_item is not None and _shop_drag_source is not None:
-            _return_shop_item(
-                _shop_drag_source[1] if _shop_drag_source[0] != "shop" else None,
-                _shop_dragged_item,
-                _shop_drag_source,
-            )
-            _shop_dragged_item = None
-            _shop_drag_source = None
+        reset_shop_interaction()
         return True, player_gold, "Left the Blacksmith Shop."
 
     return False, player_gold, None
+
+def reset_shop_interaction():
+    """Returns any dragged/pending item to its source and clears active shop interactions."""
+    global _shop_dragged_item, _shop_drag_source, _pending_transaction
+
+    if _pending_transaction is not None:
+        if _pending_transaction["type"] == "sell":
+            _return_shop_item(
+                _pending_transaction["hero"],
+                _pending_transaction["item"],
+                _pending_transaction["source"],
+            )
+        _pending_transaction = None
+
+    if _shop_dragged_item is not None and _shop_drag_source is not None:
+        _return_shop_item(
+            _shop_drag_source[1] if _shop_drag_source[0] != "shop" else None,
+            _shop_dragged_item,
+            _shop_drag_source,
+        )
+
+    _shop_dragged_item = None
+    _shop_drag_source = None
 
 
 def draw_shop_dialog(surface, hero, player_gold):
@@ -86,6 +102,12 @@ def draw_shop_dialog(surface, hero, player_gold):
     global _shop_dragged_item, _shop_drag_source, _prev_mouse_pressed, _pending_transaction
     global shop_grid_rects, player_inv_rects, shop_weapon_slot_rect, shop_armor_slot_rect
     global confirm_yes_rect, confirm_no_rect
+
+    # If the active customer changed mid-drag or mid-confirmation, safely return any item first
+    if (_shop_dragged_item is not None or _pending_transaction is not None):
+        active_src = _pending_transaction["source"] if _pending_transaction else _shop_drag_source
+        if active_src and active_src[0] != "shop" and active_src[1] is not hero:
+            reset_shop_interaction()
 
     font_med, font_large, _ = get_fonts()
     status_msg = None
