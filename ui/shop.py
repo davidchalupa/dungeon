@@ -112,8 +112,12 @@ def draw_shop_dialog(surface, hero, player_gold):
     font_med, font_large, _ = get_fonts()
     status_msg = None
 
-    # Semi-transparent backdrop
-    overlay = pygame.Surface((VIRTUAL_WIDTH, VIRTUAL_HEIGHT), pygame.SRCALPHA)
+    BOTTOM_PADDING = 12
+
+    footer_bottom = 545 + font_med.get_linesize() // 2 + BOTTOM_PADDING
+    backdrop_height = max(0, footer_bottom)
+
+    overlay = pygame.Surface((VIRTUAL_WIDTH, backdrop_height), pygame.SRCALPHA)
     overlay.fill((10, 10, 15, 230))
     surface.blit(overlay, (0, 0))
 
