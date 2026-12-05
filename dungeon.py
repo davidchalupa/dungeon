@@ -8,7 +8,7 @@ from engine.floor_and_sky import FloorCaster, surface_to_array, make_sky, build_
 
 from engine.textures import FLOOR_TEXTURES
 
-from assets.items import initialize_item_assets, get_item
+from assets.items import ITEMS, initialize_item_assets, get_item
 from assets.levels import LEVELS
 from assets.enemies import ENEMY_STATS
 from assets.party_members import party_members, initialize_hero_avatars
@@ -19,6 +19,7 @@ from engine.procedural_sprites import (
     get_cached_procedural_goblin_ghost,
     get_cached_procedural_cave_spider, SPIDER_ANIM_PHASES,
     get_cached_procedural_slime, SLIME_ANIM_PHASES,
+    get_cached_chest_sprite,
 )
 from ui.hud import draw_party_ui, draw_character_subscreen, draw_spell_book, consume_last_potion_message
 from ui.common import VIRTUAL_HEIGHT, VIRTUAL_WIDTH, initialize_fonts, check_party_portrait_click
@@ -29,36 +30,29 @@ from ui.training_hall import draw_training_hall_dialog, handle_training_hall_key
 from assets import cell_types
 from engine.movement import handle_player_movement
 from engine.raycasting import cast_rays
-from engine.procedural_sprites import get_cached_chest_sprite
-from assets.items import ITEMS, initialize_item_assets, get_item
 import engine.movement as movement
 
 
-# Initialize Pygame
+# ==========================================
+# DISPLAY, ASSETS & INITIAL GAME STATE
+# ==========================================
 pygame.init()
 
-# Virtual Logical Resolution (Maintains pristine UI and raycaster layout)
 RENDER_WIDTH, RENDER_HEIGHT = 840, 546
 
-# Get desktop display info for responsive sizing and full-screen switching
 info = pygame.display.Info()
 DESKTOP_WIDTH = info.current_w
 DESKTOP_HEIGHT = info.current_h
 
-# Initial window size maintaining the exact 840x740 aspect ratio
 INIT_HEIGHT = min(740, int(DESKTOP_HEIGHT * 0.8))
 INIT_WIDTH = int(INIT_HEIGHT * (VIRTUAL_WIDTH / VIRTUAL_HEIGHT))
 
 is_fullscreen = False
 
-# Set up resizable display window
 window = pygame.display.set_mode((INIT_WIDTH, INIT_HEIGHT), pygame.RESIZABLE)
 pygame.display.set_caption("Dungeon Engine")
 
-# Optimized 3D Rendering Surface
 screen = pygame.Surface((RENDER_WIDTH, RENDER_HEIGHT))
-
-# Virtual Master Surface for entire UI & Game View
 game_surface = pygame.Surface((VIRTUAL_WIDTH, VIRTUAL_HEIGHT))
 
 clock = pygame.time.Clock()
@@ -70,38 +64,39 @@ initialize_item_assets()
 floor_caster = FloorCaster(RENDER_WIDTH, RENDER_HEIGHT)
 sky_surface = make_sky(RENDER_WIDTH, RENDER_HEIGHT // 2 + 1)
 
+
 def _to_frames(entry):
     return entry if isinstance(entry, list) else [entry]
+
 
 FLOOR_ARRAYS = {
     tid: [surface_to_array(f) for f in _to_frames(entry)]
     for tid, entry in FLOOR_TEXTURES.items()
 }
 
-floor_map_array = None   # numpy copy of WORLD_MAP, rebuilt per level
-floor_tex_arrays = {}    # cell value -> list of frame arrays
+floor_map_array = None
+floor_tex_arrays = {}
+floor_kind_lut = None
+floor_luts = []
 
 current_level_id = 1
 level_data = LEVELS[current_level_id]
 WORLD_MAP = level_data["map"]
-combat.WORLD_MAP = WORLD_MAP  # Sync map with combat module
+combat.WORLD_MAP = WORLD_MAP
 active_texture_id = level_data["texture_id"]
 
 
 def _expand_opponents(opponent_list):
     """Merges shorthand opponent data with global stats."""
-    global ENEMY_STATS  # Explicitly reference the globally imported variable
     expanded = []
     for opp in opponent_list:
         full_opp = dict(ENEMY_STATS[opp["type"]])
         full_opp.update({k: v for k, v in opp.items() if k != "type"})
-
-        # Ensure default game state attributes are present
         if "alive" not in full_opp:
             full_opp["alive"] = True
-
         expanded.append(full_opp)
     return expanded
+
 
 def _expand_chests(chest_list):
     """Fills chest shorthand with randomized gold and items at level load."""
@@ -118,7 +113,7 @@ def _expand_chests(chest_list):
         })
     return expanded
 
-# Initialize opponents and chests for starting level
+
 opponents = _expand_opponents(level_data["opponents"])
 chests = _expand_chests(level_data.get("chests", []))
 
@@ -148,13 +143,12 @@ loot_visible = False
 loot_items = []
 loot_source_name = ""
 training_hall_visible = False
-chests = []
 loot_gold = 0
 
-floor_kind_lut = None
-floor_luts = []
 
-
+# ==========================================
+# LEVEL & GAMEPLAY HELPERS
+# ==========================================
 def load_level(level_id):
     global current_level_id, level_data, WORLD_MAP
     global active_texture_id, posX, posY
@@ -165,7 +159,7 @@ def load_level(level_id):
     current_level_id = level_id
     level_data = LEVELS[level_id]
     WORLD_MAP = level_data["map"]
-    combat.WORLD_MAP = WORLD_MAP  # Keep combat module synced
+    combat.WORLD_MAP = WORLD_MAP
     active_texture_id = level_data["texture_id"]
 
     posX, posY = level_data["init_pos"]["x"], level_data["init_pos"]["y"]
@@ -208,11 +202,35 @@ def _trigger_enemy_drop(opponent):
     return ""
 
 
-# Helper function to select and cast spell
+def handle_enemy_defeated(hero, opponent, action_summary):
+    """Marks opponent defeated, awards EXP, rolls drop, and ends combat."""
+    global in_combat, current_opponent, combat_message
+    opponent["alive"] = False
+    exp_reward = opponent.get("exp_reward", 250)
+    msg_suffix = combat.award_party_exp(exp_reward)
+    drop_suffix = _trigger_enemy_drop(opponent)
+    combat_message = f"Victory! {action_summary}{msg_suffix}{drop_suffix}"
+    in_combat = False
+    current_opponent = None
+
+
+def apply_heal_to_hero(caster, target_hero):
+    """Applies active Heal spell from caster to target_hero and clears targeting state."""
+    global targeting_spell, spellcaster, combat_message
+    spell = SPELLS[targeting_spell]
+    caster["mp"] -= spell["cost"]
+    target_hero["hp"] = min(target_hero["max_hp"], target_hero["hp"] + spell["healing"])
+    target_hero["heal_flash"] = 30
+    combat_message = f"{caster['name']} casts Heal on {target_hero['name']} for {spell['healing']} HP!"
+    if in_combat:
+        combat.turn_index += 1
+    targeting_spell = None
+    spellcaster = None
+
+
 def select_spell_from_book(hero, spell_idx):
     global viewing_spell_book, targeting_spell, spellcaster, in_combat, current_opponent, combat_message, spell_effect_timer
 
-    # Prevent fainted heroes from casting spells
     if hero.get("hp", 0) <= 0:
         combat_message = f"{hero['name']} is fainted and cannot cast spells!"
         viewing_spell_book = None
@@ -232,13 +250,11 @@ def select_spell_from_book(hero, spell_idx):
                     spell_effect_timer = 25
 
                     if current_opponent["hp"] <= 0:
-                        current_opponent["alive"] = False
-                        exp_reward = current_opponent.get("exp_reward", 0)
-                        msg_suffix = combat.award_party_exp(exp_reward)
-                        drop_suffix = _trigger_enemy_drop(current_opponent)
-                        combat_message = f"Victory! {hero['name']} casts {s_name} and defeats the {current_opponent['name']}!{msg_suffix}{drop_suffix}"
-                        in_combat = False
-                        current_opponent = None
+                        handle_enemy_defeated(
+                            hero,
+                            current_opponent,
+                            f"{hero['name']} casts {s_name} and defeats the {current_opponent['name']}!",
+                        )
                     else:
                         combat_message = f"{hero['name']} casts {s_name} for {dmg} magical damage! Next turn..."
                         combat.turn_index += 1
@@ -250,16 +266,102 @@ def select_spell_from_book(hero, spell_idx):
                 viewing_spell_book = None
                 targeting_spell = "Heal"
                 spellcaster = hero
-                combat_message = f"CHOOSE PARTY MEMBER TO HEAL: Press [1-4]"
+                combat_message = "CHOOSE PARTY MEMBER TO HEAL: Press [1-4]"
         else:
             combat_message = f"Not enough mana to cast {s_name}!"
             viewing_spell_book = None
 
 
+def can_rest_here():
+    """Returns (allowed, reason_message) for starting a camp rest."""
+    if in_combat:
+        return False, "Cannot rest while in combat!"
+
+    for opp in opponents:
+        if opp.get("alive", True):
+            if math.hypot(opp["x"] - posX, opp["y"] - posY) <= 8.0:
+                return False, "Cannot rest! Hostile creatures are nearby!"
+
+    food_cost = len(party_members)
+    if food_portions < food_cost:
+        return False, f"Not enough food to rest! Need {food_cost} portions (have {food_portions})."
+
+    return True, ""
+
+
+def perform_rest():
+    """Consumes party food and restores HP/MP for all party members."""
+    global food_portions, resting_confirmation, combat_message
+    food_cost = len(party_members)
+    if food_portions >= food_cost:
+        food_portions -= food_cost
+        for hero in party_members:
+            hero["hp"] = hero["max_hp"]
+            if "max_mp" in hero:
+                hero["mp"] = hero["max_mp"]
+            else:
+                hero["mp"] = hero.get("mp", 50)
+        resting_confirmation = False
+        combat_message = f"The party rests, consuming {food_cost} food portions. HP & Mana restored!"
+        return True
+
+    resting_confirmation = False
+    combat_message = f"Not enough food to rest! Need {food_cost} portions (have {food_portions})."
+    return False
+
+
+def open_nearby_chest():
+    """Opens an unopened chest within 1.5 units and triggers loot UI."""
+    global gold, loot_gold, loot_items, loot_source_name, loot_visible, combat_message
+    for chest in chests:
+        if not chest["open"] and math.hypot(chest["x"] - posX, chest["y"] - posY) <= 1.5:
+            chest["open"] = True
+            gold += chest["gold"]
+            loot_gold = chest["gold"]
+            loot_items = list(chest["items"])
+            loot_source_name = "Treasure Chest"
+            loot_visible = True
+            combat_message = f"You open the chest and find {chest['gold']} gold!"
+            return True
+    return False
+
+
+def interact_with_door_ahead():
+    """Checks up to 2.0 units ahead for an interactive door cell and triggers its action."""
+    global shop_visible, training_hall_visible, combat_message
+    target_cell = None
+    for dist in [0.5, 1.0, 1.5, 2.0]:
+        cx = int(posX + dirX * dist)
+        cy = int(posY + dirY * dist)
+        if 0 <= cx < len(WORLD_MAP[0]) and 0 <= cy < len(WORLD_MAP):
+            if WORLD_MAP[cy][cx] in (4, 7, 8):
+                target_cell = (cx, cy)
+                break
+
+    if not target_cell:
+        combat_message = "Nothing to interact with nearby."
+        return
+
+    doors_config = level_data.get("doors", {})
+    action = doors_config.get(target_cell)
+    if action == "blacksmith":
+        shop_visible = True
+        combat_message = "Entered the Blacksmith Shop."
+    elif action == "training_hall":
+        training_hall_visible = True
+        combat_message = "Entered the Training Hall."
+    elif action:
+        combat_message = f"This door leads to {action} (coming soon!)."
+    else:
+        combat_message = "This door is locked or leads nowhere."
+
+
+# ==========================================
+# RENDERING PIPELINE
+# ==========================================
 def render_game(screen, game_surface, combat_message, gold, selected_hero_index):
     global spell_effect_timer, attack_flash_timer
     """Render 3D floor/walls, sprites, and all UI overlays."""
-    # Render Ceiling / Sky and Floor on the 3D surface
     horizon = RENDER_HEIGHT // 2
 
     if level_data.get("sky"):
@@ -270,8 +372,7 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
 
     if floor_luts:
         lut = floor_luts[(pygame.time.get_ticks() // 250) % len(floor_luts)]
-        floor_caster.draw(posX, posY, dirX, dirY, planeX, planeY,
-                          floor_kind_lut, lut)
+        floor_caster.draw(posX, posY, dirX, dirY, planeX, planeY, floor_kind_lut, lut)
         scaled = pygame.transform.scale(
             floor_caster.band,
             (RENDER_WIDTH, RENDER_HEIGHT - horizon - 1),
@@ -281,20 +382,18 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
         screen.fill(FLOOR_COLOR, (0, horizon + 1, RENDER_WIDTH, RENDER_HEIGHT - horizon - 1))
 
     tex_res = 256
-
-    # Raycasting Pass
     ray_cache = cast_rays(posX, posY, dirX, dirY, planeX, planeY, WORLD_MAP, RENDER_WIDTH)
 
-    # Wall Rendering Pass using renderer.TEXTURE_STRIPS
     default_strips = renderer.TEXTURE_STRIPS[active_texture_id]
     shop_door_strips = renderer.TEXTURE_STRIPS.get(4, default_strips)
     shop_wall_strips = renderer.TEXTURE_STRIPS.get(6, default_strips)
     town_door_strips = renderer.TEXTURE_STRIPS.get(7, default_strips)
     town_gate_strips = renderer.TEXTURE_STRIPS.get(8, default_strips)
+
     for x in range(RENDER_WIDTH):
         data = ray_cache[x]
         if data["hit"] != 1:
-            continue  # Skip drawing walls for water/open sea (hit == 2 or 0)
+            continue
 
         perpWallDist = data["perpWallDist"]
         side = data["side"]
@@ -317,16 +416,18 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
             texX = tex_res - texX - 1
 
         try:
-            if data["cell_type"] == 4:
+            cell_t = data["cell_type"]
+            if cell_t == 4:
                 wall_strips = shop_door_strips
-            elif data["cell_type"] == 6:
+            elif cell_t == 6:
                 wall_strips = shop_wall_strips
-            elif data["cell_type"] == 7:
+            elif cell_t == 7:
                 wall_strips = town_door_strips
-            elif data["cell_type"] == 8:
+            elif cell_t == 8:
                 wall_strips = town_gate_strips
             else:
                 wall_strips = default_strips
+
             wall_strip = wall_strips[texX]
             scaled_strip = pygame.transform.scale(wall_strip, (1, lineHeight))
 
@@ -340,7 +441,6 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
             fallback_color = (130, 130, 140) if side == 0 else (100, 100, 110)
             pygame.draw.line(screen, fallback_color, (x, drawStart), (x, drawEnd))
 
-    # Sort renderable sprites by distance (Painter's Algorithm)
     renderables = [("opp", o) for o in opponents if o["alive"]] + [("chest", c) for c in chests]
     renderables.sort(key=lambda e: math.hypot(e[1]["x"] - posX, e[1]["y"] - posY), reverse=True)
 
@@ -371,7 +471,6 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
             spriteHeight = abs(int(RENDER_HEIGHT / transformY * sprite_scale))
             spriteWidth = abs(int(RENDER_HEIGHT / transformY * sprite_scale))
 
-            # --- Shift bounding box down so entities sit flush on the floor ---
             if is_chest:
                 base_shift = int(spriteHeight * 0.58)
                 distance_boost = int(max(0, 80 - spriteHeight) * 0.25) if spriteHeight < 80 else 0
@@ -422,7 +521,6 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
                     surf_w, surf_h, body_color, breath
                 )
 
-            # Clip horizontally against per-column wall distances, batching contiguous visible columns
             span_start = None
             for x in range(drawStartX, drawEndX):
                 col_visible = (0 <= x < RENDER_WIDTH) and (transformY <= ray_cache[x]["perpWallDist"] + 1e-4)
@@ -442,7 +540,6 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
     if attack_flash_timer > 0:
         attack_flash_timer -= 1
 
-    # Spell Visual Effect Rendering on Screen (Magic Arrow only)
     if spell_effect_timer > 0:
         spell_overlay = pygame.Surface((RENDER_WIDTH, RENDER_HEIGHT), pygame.SRCALPHA)
         spell_overlay.fill((80, 160, 255, 50 + spell_effect_timer * 4))
@@ -454,40 +551,41 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
         )
         spell_effect_timer -= 1
 
-    # ==========================================
-    # ASSEMBLE ON VIRTUAL MASTER SURFACE (840x740)
-    # ==========================================
+    # Assemble on virtual master surface
     game_surface.blit(screen, (0, 0))
 
-    # Draw Rest Confirmation Modal Banner if active
     if resting_confirmation:
         rest_box = pygame.Rect(VIRTUAL_WIDTH // 2 - 210, VIRTUAL_HEIGHT // 2 - 60, 420, 120)
         pygame.draw.rect(game_surface, (15, 20, 35), rest_box)
         pygame.draw.rect(game_surface, (100, 180, 255), rest_box, 3)
 
         title_lbl = font_title.render("REST AT CAMP?", True, (150, 220, 255))
-        sub_lbl1 = font_med.render(f"Restore HP/Mana? (Cost: {len(party_members)} Food | Have: {food_portions})", True,
-                                   (220, 220, 220))
+        sub_lbl1 = font_med.render(
+            f"Restore HP/Mana? (Cost: {len(party_members)} Food | Have: {food_portions})",
+            True,
+            (220, 220, 220),
+        )
         sub_lbl2 = font_med.render("[Y] Yes, Rest  |  [N / ESC] Cancel", True, (255, 200, 100))
 
         game_surface.blit(title_lbl, title_lbl.get_rect(center=(rest_box.centerx, rest_box.y + 25)))
         game_surface.blit(sub_lbl1, sub_lbl1.get_rect(center=(rest_box.centerx, rest_box.y + 55)))
         game_surface.blit(sub_lbl2, sub_lbl2.get_rect(center=(rest_box.centerx, rest_box.y + 90)))
 
-    # Draw Targeting Modal Banner if targeting is active
     elif targeting_spell is not None:
         banner_rect = pygame.Rect(40, 150, VIRTUAL_WIDTH - 80, 70)
         pygame.draw.rect(game_surface, (10, 40, 20), banner_rect)
         pygame.draw.rect(game_surface, (50, 255, 120), banner_rect, 3)
 
         banner_title = font_title.render("CHOOSE PARTY MEMBER TO HEAL", True, (100, 255, 150))
-        banner_sub = font_med.render("Press party keys [1], [2], [3], or [4]  |  [ESC] to Cancel", True,
-                                     (220, 240, 220))
+        banner_sub = font_med.render(
+            "Press party keys [1], [2], [3], or [4]  |  [ESC] to Cancel",
+            True,
+            (220, 240, 220),
+        )
 
         game_surface.blit(banner_title, banner_title.get_rect(center=(banner_rect.centerx, banner_rect.y + 22)))
         game_surface.blit(banner_sub, banner_sub.get_rect(center=(banner_rect.centerx, banner_rect.y + 48)))
 
-    # Draw Combat Overlay if active
     elif in_combat and current_opponent and current_opponent["alive"]:
         combat_box = pygame.Rect(20, 40, VIRTUAL_WIDTH - 40, 80)
         pygame.draw.rect(game_surface, (15, 15, 20), combat_box)
@@ -500,8 +598,11 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
         )
         turn_owner = (
             combat.turn_queue[combat.turn_index]["name"]
-            if (combat.turn_queue and combat.turn_index < len(combat.turn_queue) and combat.turn_queue[
-                combat.turn_index] != current_opponent)
+            if (
+                combat.turn_queue
+                and combat.turn_index < len(combat.turn_queue)
+                and combat.turn_queue[combat.turn_index] != current_opponent
+            )
             else "Enemy"
         )
         msg_lbl = font_med.render(
@@ -515,8 +616,7 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
         game_surface.blit(msg_lbl, (combat_box.x + 15, combat_box.y + 35))
         game_surface.blit(action_lbl, (combat_box.x + 15, combat_box.y + 55))
     else:
-        # Non-combat status message / guide overlay (Dynamic sizing & correct padding)
-        max_width = VIRTUAL_WIDTH - 40 - 24  # Box width minus 12px left and right padding
+        max_width = VIRTUAL_WIDTH - 40 - 24
         text_to_render = f"Status: {combat_message} | [1-4] Select (Press again for Sheet) | [C] Spells | [R] Rest"
         lines = []
         words = text_to_render.split()
@@ -534,7 +634,7 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
         if current_line:
             lines.append(current_line)
 
-        line_height = font_med.get_linesize() if hasattr(font_med, 'get_linesize') else 18
+        line_height = font_med.get_linesize() if hasattr(font_med, "get_linesize") else 18
         padding_y = 10
         box_height = max(36, len(lines) * line_height + (padding_y * 2))
 
@@ -548,7 +648,6 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
             surface_text = font_med.render(line, True, (220, 220, 220))
             game_surface.blit(surface_text, (status_box.x + 12, y_pos))
 
-    # Draw Level Title Overlay & Dynamic Switch hints
     fullscreen_text = "[F11] Exit Fullscreen" if is_fullscreen else "[F11] Fullscreen"
     txt = font_med.render(
         f"{level_data['name']} | Gold: {gold} | Food: {food_portions} | [F1-F6] Switch Level | {fullscreen_text}",
@@ -557,14 +656,12 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
     )
     game_surface.blit(txt, (10, 10))
 
-    # Draw Party UI at the bottom seamlessly with active character frame or target highlights
     if in_combat and combat.turn_queue and combat.turn_index < len(combat.turn_queue):
         current_actor = combat.turn_queue[combat.turn_index]
     else:
         current_actor = party_members[selected_hero_index]
     draw_party_ui(game_surface, current_actor=current_actor, targeting_active=(targeting_spell is not None))
 
-    # Render Subscreens & Overlays if active
     if map_visible:
         draw_map(
             game_surface,
@@ -574,7 +671,7 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
             opponents,
             level_name=level_data["name"],
             floor_texture_id=level_data.get("floor_texture_id"),
-            texture_id=level_data.get("texture_id")
+            texture_id=level_data.get("texture_id"),
         )
     elif viewing_spell_book is not None:
         draw_spell_book(game_surface, viewing_spell_book)
@@ -587,8 +684,12 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
             combat_message = shop_msg
     elif loot_visible:
         selected_hero_index, loot_msg = draw_loot_dialog(
-            game_surface, party_members, selected_hero_index,
-            loot_items, loot_source_name, loot_gold
+            game_surface,
+            party_members,
+            selected_hero_index,
+            loot_items,
+            loot_source_name,
+            loot_gold,
         )
         if loot_msg:
             combat_message = loot_msg
@@ -598,369 +699,14 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
         )
         if hall_msg:
             combat_message = hall_msg
+
     return game_surface, combat_message, gold
 
 
-# ==========================================
-# MAIN GAME LOOP
-# ==========================================
-running = True
-while running:
-    # Ensure selected hero is always alive; if fainted, shift to a living party member
-    if party_members[selected_hero_index]["hp"] <= 0:
-        living_indices = [i for i, h in enumerate(party_members) if h["hp"] > 0]
-        if living_indices:
-            selected_hero_index = living_indices[0]
-
-    # Update heal flash animation timers
-    for hero in party_members:
-        if hero.get("heal_flash", 0) > 0:
-            hero["heal_flash"] -= 1
-
-    current_actor = None
-    if in_combat and combat.turn_queue and combat.turn_index < len(combat.turn_queue):
-        current_actor = combat.turn_queue[combat.turn_index]
-    else:
-        current_actor = party_members[selected_hero_index]
-
-    for event in pygame.event.get():
-        if event.type == pygame.QUIT:
-            running = False
-        elif event.type == pygame.MOUSEBUTTONDOWN:
-            if event.button == 1:  # Left click
-                clicked_idx = check_party_portrait_click(event.pos, game_surface)
-                if clicked_idx is not None:
-                    target_hero = party_members[clicked_idx]
-
-                    # 1. Spell Targeting Mode
-                    if targeting_spell is not None:
-                        spell = SPELLS[targeting_spell]
-                        spellcaster["mp"] -= spell["cost"]
-                        target_hero["hp"] = min(target_hero["max_hp"], target_hero["hp"] + spell["healing"])
-                        target_hero["heal_flash"] = 30
-
-                        combat_message = f"{spellcaster['name']} casts Heal on {target_hero['name']} for {spell['healing']} HP!"
-                        if in_combat:
-                            combat.turn_index += 1
-
-                        targeting_spell = None
-                        spellcaster = None
-
-                    # 2. Training Hall Active (Switch trainee directly from bottom portraits)
-                    elif training_hall_visible:
-                        selected_hero_index = clicked_idx
-                        combat_message = f"Selected {target_hero['name']} for training."
-
-                    # 3. Shop Active (Switch customer directly from bottom portraits)
-                    elif shop_visible:
-                        selected_hero_index = clicked_idx
-                        combat_message = f"Shopping with {target_hero['name']}."
-
-                    # 4. Character Subscreen Active (Switch active character sheet view)
-                    elif viewing_character is not None:
-                        viewing_character = clicked_idx
-                        selected_hero_index = clicked_idx  # Keep selected hero in sync
-
-                    # 5. Normal Exploration / Selection Mode
-                    elif not in_combat and viewing_spell_book is None and not map_visible and not resting_confirmation and not shop_visible:
-                        if target_hero["hp"] > 0:
-                            if selected_hero_index == clicked_idx:
-                                viewing_character = clicked_idx  # Open sheet if clicked again
-                            else:
-                                selected_hero_index = clicked_idx  # Select hero
-                        else:
-                            combat_message = f"{target_hero['name']} is fainted and cannot be selected!"
-        elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_F11:
-                is_fullscreen = not is_fullscreen
-                if is_fullscreen:
-                    window = pygame.display.set_mode((DESKTOP_WIDTH, DESKTOP_HEIGHT), pygame.FULLSCREEN)
-                else:
-                    window = pygame.display.set_mode((INIT_WIDTH, INIT_HEIGHT), pygame.RESIZABLE)
-            elif resting_confirmation:
-                if event.key == pygame.K_y:
-                    food_cost = len(party_members)
-                    if food_portions >= food_cost:
-                        food_portions -= food_cost
-                        for hero in party_members:
-                            hero["hp"] = hero["max_hp"]
-                            if "max_mp" in hero:
-                                hero["mp"] = hero["max_mp"]
-                            else:
-                                hero["mp"] = hero.get("mp", 50)
-                        resting_confirmation = False
-                        combat_message = f"The party rests, consuming {food_cost} food portions. HP & Mana restored!"
-                    else:
-                        resting_confirmation = False
-                        combat_message = f"Not enough food to rest! Need {food_cost} portions (have {food_portions})."
-                elif event.key in (pygame.K_n, pygame.K_ESCAPE):
-                    resting_confirmation = False
-                    combat_message = "Resting cancelled."
-            elif targeting_spell is not None:
-                if event.key == pygame.K_ESCAPE:
-                    targeting_spell = None
-                    spellcaster = None
-                    combat_message = "Spell targeting cancelled."
-                elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
-                    target_idx = event.key - pygame.K_1
-                    if target_idx < len(party_members):
-                        target_hero = party_members[target_idx]
-                        spell = SPELLS[targeting_spell]
-
-                        spellcaster["mp"] -= spell["cost"]
-                        target_hero["hp"] = min(target_hero["max_hp"], target_hero["hp"] + spell["healing"])
-                        target_hero["heal_flash"] = 30
-
-                        combat_message = f"{spellcaster['name']} casts Heal on {target_hero['name']} for {spell['healing']} HP!"
-                        if in_combat:
-                            combat.turn_index += 1
-
-                        targeting_spell = None
-                        spellcaster = None
-            elif map_visible:
-                if event.key in (pygame.K_m, pygame.K_ESCAPE):
-                    map_visible = False
-            elif viewing_spell_book is not None:
-                if event.key == pygame.K_ESCAPE:
-                    viewing_spell_book = None
-                elif event.key == pygame.K_1:
-                    select_spell_from_book(viewing_spell_book, 0)
-                elif event.key == pygame.K_2:
-                    select_spell_from_book(viewing_spell_book, 1)
-            elif viewing_character is not None:
-                if event.key == pygame.K_ESCAPE:
-                    viewing_character = None
-                else:
-                    key_map = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2, pygame.K_4: 3}
-                    if event.key in key_map:
-                        viewing_character = key_map[event.key]
-                # Sync selected hero only if we didn't exit via ESC
-                if viewing_character is not None:
-                    selected_hero_index = viewing_character
-            elif shop_visible:
-                key_map = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2, pygame.K_4: 3}
-                if event.key in key_map:
-                    target_idx = key_map[event.key]
-                    if target_idx < len(party_members):
-                        selected_hero_index = target_idx
-                        combat_message = f"Shopping with {party_members[target_idx]['name']}."
-                else:
-                    should_close, gold, shop_msg = handle_shop_key(event, gold)
-                    if should_close:
-                        shop_visible = False
-                    if shop_msg:
-                        combat_message = shop_msg
-            elif training_hall_visible:
-                should_close, gold, selected_hero_index, hall_msg = handle_training_hall_key(
-                    event, party_members, selected_hero_index, gold
-                )
-                if should_close:
-                    training_hall_visible = False
-                if hall_msg:
-                    combat_message = hall_msg
-            elif loot_visible:
-                should_close, selected_hero_index, loot_msg = handle_loot_key(
-                    event, party_members, selected_hero_index, loot_items
-                )
-                if should_close:
-                    loot_visible = False
-                    loot_items = []
-                    loot_gold = 0
-                if loot_msg:
-                    combat_message = loot_msg
-            else:
-                if not in_combat and targeting_spell is None:
-                    key_mapping = {
-                        pygame.K_1: 0,
-                        pygame.K_2: 1,
-                        pygame.K_3: 2,
-                        pygame.K_4: 3
-                    }
-
-                    if event.key in key_mapping:
-                        target_idx = key_mapping[event.key]
-                        target_hero = party_members[target_idx]
-
-                        if target_hero["hp"] > 0:
-                            if selected_hero_index == target_idx:
-                                viewing_character = target_idx
-                            else:
-                                selected_hero_index = target_idx
-                        else:
-                            combat_message = f"{target_hero['name']} is fainted and cannot be selected!"
-                    elif event.key == pygame.K_c:
-                        hero = party_members[selected_hero_index]
-                        if hero.get("spells"):
-                            viewing_spell_book = hero
-                        else:
-                            combat_message = f"{hero['name']} has no spells!"
-                    elif event.key == pygame.K_r:
-                        if not in_combat:
-                            # Check if any alive opponent is within 5 cells
-                            hostile_nearby = False
-                            for opp in opponents:
-                                if opp.get("alive", True):
-                                    dist = math.hypot(opp["x"] - posX, opp["y"] - posY)
-                                    if dist <= 8.0:
-                                        hostile_nearby = True
-                                        break
-
-                            if hostile_nearby:
-                                combat_message = "Cannot rest! Hostile creatures are nearby!"
-                            else:
-                                food_cost = len(party_members)
-                                if food_portions >= food_cost:
-                                    resting_confirmation = True
-                                else:
-                                    combat_message = f"Not enough food to rest! Need {food_cost} portions (have {food_portions})."
-                        else:
-                            combat_message = "Cannot rest while in combat!"
-                    elif event.key == pygame.K_m:  # Toggle map
-                        map_visible = True
-                    elif event.key == pygame.K_SPACE:
-                        # Open a chest if one is within reach
-                        chest_hit = None
-                        for chest in chests:
-                            if not chest["open"] and math.hypot(
-                                    chest["x"] - posX, chest["y"] - posY) <= 1.5:
-                                chest_hit = chest
-                                break
-                        if chest_hit:
-                            chest_hit["open"] = True
-                            gold += chest_hit["gold"]
-                            loot_gold = chest_hit["gold"]
-                            loot_items = list(chest_hit["items"])
-                            loot_source_name = "Treasure Chest"
-                            loot_visible = True
-                            combat_message = f"You open the chest and find {chest_hit['gold']} gold!"
-                        else:
-                            # Check ahead incrementally up to 2.0 units for an interactive door
-                            target_cell = None
-                            for dist in [0.5, 1.0, 1.5, 2.0]:
-                                cx = int(posX + dirX * dist)
-                                cy = int(posY + dirY * dist)
-                                if 0 <= cx < len(WORLD_MAP[0]) and 0 <= cy < len(WORLD_MAP):
-                                    if WORLD_MAP[cy][cx] in (4, 7, 8):
-                                        target_cell = (cx, cy)
-                                        break
-
-                            if target_cell:
-                                doors_config = level_data.get("doors", {})
-                                action = doors_config.get(target_cell)
-                                if action == "blacksmith":
-                                    shop_visible = True
-                                    combat_message = "Entered the Blacksmith Shop."
-                                elif action == "training_hall":
-                                    training_hall_visible = True
-                                    combat_message = "Entered the Training Hall."
-                                elif action:
-                                    combat_message = f"This door leads to {action} (coming soon!)."
-                                else:
-                                    combat_message = "This door is locked or leads nowhere."
-                            else:
-                                combat_message = "Nothing to interact with nearby."
-
-                if in_combat and current_opponent and current_opponent["alive"]:
-                    if current_actor and current_actor != current_opponent:
-                        hero = current_actor
-                        if hero["hp"] > 0:
-                            if event.key == pygame.K_a:
-                                dmg = combat.calculate_hero_attack_damage(hero, current_opponent)
-                                current_opponent["hp"] = max(0, current_opponent["hp"] - dmg)
-
-                                if current_opponent["hp"] <= 0:
-                                    current_opponent["alive"] = False
-                                    exp_reward = current_opponent.get("exp_reward", 250)
-                                    msg_suffix = combat.award_party_exp(exp_reward)
-                                    drop_suffix = _trigger_enemy_drop(current_opponent)
-                                    combat_message = f"Victory! {hero['name']} defeats the {current_opponent['name']}!{msg_suffix}{drop_suffix}"
-                                    in_combat = False
-                                    current_opponent = None
-                                else:
-                                    combat_message = f"{hero['name']} attacks for {dmg} damage! Next turn..."
-                                    combat.turn_index += 1
-                            elif event.key == pygame.K_c:
-                                if hero.get("spells"):
-                                    viewing_spell_book = hero
-                                else:
-                                    combat_message = f"{hero['name']} has no spell book!"
-                            elif event.key == pygame.K_w:
-                                combat_message = (
-                                    f"{hero['name']} waits defensively. Next turn..."
-                                )
-                                combat.turn_index += 1
-                else:
-                    if not in_combat:
-                        if event.key == pygame.K_F1:
-                            load_level(1)
-                        elif event.key == pygame.K_F2:
-                            load_level(2)
-                        elif event.key == pygame.K_F3:
-                            load_level(3)
-                        elif event.key == pygame.K_F4:
-                            load_level(4)
-                        elif event.key == pygame.K_F5:
-                            load_level(5)
-                        elif event.key == pygame.K_F6:
-                            load_level(6)
-                    elif event.key == pygame.K_ESCAPE:
-                            running = False
-
-    if in_combat and current_opponent and current_opponent["alive"]:
-        if combat.turn_index < len(combat.turn_queue):
-            actor = combat.turn_queue[combat.turn_index]
-            if "hp" in actor and actor["hp"] <= 0:
-                combat.turn_index += 1
-            elif actor == current_opponent:
-                living_heroes = [h for h in party_members if h["hp"] > 0]
-                if living_heroes:
-                    if combat.has_line_of_sight(posX, posY, current_opponent["x"], current_opponent["y"]):
-                        target = random.choice(living_heroes)
-                        dmg = combat.calculate_damage(current_opponent, target)
-                        target["hp"] = max(0, target["hp"] - dmg)
-                        attack_flash_timer = 20
-                        combat_message = f"{current_opponent['name']} attacks {target['name']} for {dmg} damage!"
-
-                        if all(h["hp"] <= 0 for h in party_members):
-                            combat_message = "Your party has fallen... Press ESC to quit."
-                            current_opponent["alive"] = False
-                            in_combat = False
-                    else:
-                        combat_message = f"{current_opponent['name']} cannot reach you through the wall!"
-                combat.turn_index += 1
-        else:
-            combat.start_combat_round(current_opponent)
-
-    if viewing_character is None and viewing_spell_book is None and targeting_spell is None and not resting_confirmation and not in_combat and not map_visible and not shop_visible and not training_hall_visible and not loot_visible:
-        posX, posY, dirX, dirY, planeX, planeY = handle_player_movement(
-            posX, posY, dirX, dirY, planeX, planeY
-        )
-
-    # Check for enemy encounters only when exploring
-    if viewing_character is None and viewing_spell_book is None and targeting_spell is None and not resting_confirmation and not in_combat and not map_visible and not shop_visible and not training_hall_visible and not loot_visible:
-        enc_in_combat, enc_opp, dirX, dirY, planeX, planeY, enc_msg = combat.check_enemy_encounters(
-            posX, posY, dirX, dirY, planeX, planeY, opponents, in_combat
-        )
-        if enc_in_combat and enc_opp:
-            in_combat = True
-            current_opponent = enc_opp
-            combat_message = enc_msg
-            combat.start_combat_round(current_opponent)
-
-    game_surface, combat_message, gold = render_game(screen, game_surface, combat_message, gold, selected_hero_index)
-
-    potion_msg = consume_last_potion_message()
-    if potion_msg:
-        combat_message = potion_msg
-        if in_combat and viewing_character is not None:
-            combat.turn_index += 1
-
-    # ==========================================
-    # ASPECT-RATIO PRESERVED SCALING & CENTERING
-    # ==========================================
-    window.fill((0, 0, 0))  # Fill letterbox / pillarbox borders with black
-
-    win_w, win_h = window.get_size()
+def present_scaled_surface(target_window, source_surface):
+    """Scales source_surface while preserving aspect ratio and centers it on target_window."""
+    target_window.fill((0, 0, 0))
+    win_w, win_h = target_window.get_size()
     virtual_aspect = VIRTUAL_WIDTH / VIRTUAL_HEIGHT
     window_aspect = win_w / win_h if win_h > 0 else virtual_aspect
 
@@ -975,11 +721,332 @@ while running:
         scale_x = 0
         scale_y = (win_h - scaled_h) // 2
 
-    scaled_output = pygame.transform.smoothscale(game_surface, (scaled_w, scaled_h))
-    window.blit(scaled_output, (scale_x, scale_y))
+    scaled_output = pygame.transform.smoothscale(source_surface, (scaled_w, scaled_h))
+    target_window.blit(scaled_output, (scale_x, scale_y))
 
-    pygame.display.flip()
-    clock.tick(60)
 
-pygame.quit()
-sys.exit()
+# ==========================================
+# INPUT & TURN PROGRESSION
+# ==========================================
+def handle_mouse_click(event):
+    global selected_hero_index, viewing_character, combat_message
+
+    if event.button != 1:
+        return
+
+    clicked_idx = check_party_portrait_click(event.pos, game_surface)
+    if clicked_idx is None:
+        return
+
+    target_hero = party_members[clicked_idx]
+
+    if targeting_spell is not None:
+        apply_heal_to_hero(spellcaster, target_hero)
+    elif training_hall_visible:
+        selected_hero_index = clicked_idx
+        combat_message = f"Selected {target_hero['name']} for training."
+    elif shop_visible:
+        selected_hero_index = clicked_idx
+        combat_message = f"Shopping with {target_hero['name']}."
+    elif viewing_character is not None:
+        viewing_character = clicked_idx
+        selected_hero_index = clicked_idx
+    elif (
+        not in_combat
+        and viewing_spell_book is None
+        and not map_visible
+        and not resting_confirmation
+        and not shop_visible
+    ):
+        if target_hero["hp"] > 0:
+            if selected_hero_index == clicked_idx:
+                viewing_character = clicked_idx
+            else:
+                selected_hero_index = clicked_idx
+        else:
+            combat_message = f"{target_hero['name']} is fainted and cannot be selected!"
+
+
+def handle_keydown(event, current_actor):
+    global is_fullscreen, window, resting_confirmation, combat_message
+    global targeting_spell, spellcaster, map_visible, viewing_spell_book
+    global viewing_character, selected_hero_index, shop_visible, gold
+    global training_hall_visible, loot_visible, loot_items, loot_gold
+
+    if event.key == pygame.K_F11:
+        is_fullscreen = not is_fullscreen
+        if is_fullscreen:
+            window = pygame.display.set_mode((DESKTOP_WIDTH, DESKTOP_HEIGHT), pygame.FULLSCREEN)
+        else:
+            window = pygame.display.set_mode((INIT_WIDTH, INIT_HEIGHT), pygame.RESIZABLE)
+        return True
+
+    if resting_confirmation:
+        if event.key == pygame.K_y:
+            perform_rest()
+        elif event.key in (pygame.K_n, pygame.K_ESCAPE):
+            resting_confirmation = False
+            combat_message = "Resting cancelled."
+        return True
+
+    if targeting_spell is not None:
+        if event.key == pygame.K_ESCAPE:
+            targeting_spell = None
+            spellcaster = None
+            combat_message = "Spell targeting cancelled."
+        elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
+            target_idx = event.key - pygame.K_1
+            if target_idx < len(party_members):
+                apply_heal_to_hero(spellcaster, party_members[target_idx])
+        return True
+
+    if map_visible:
+        if event.key in (pygame.K_m, pygame.K_ESCAPE):
+            map_visible = False
+        return True
+
+    if viewing_spell_book is not None:
+        if event.key == pygame.K_ESCAPE:
+            viewing_spell_book = None
+        elif event.key == pygame.K_1:
+            select_spell_from_book(viewing_spell_book, 0)
+        elif event.key == pygame.K_2:
+            select_spell_from_book(viewing_spell_book, 1)
+        return True
+
+    if viewing_character is not None:
+        if event.key == pygame.K_ESCAPE:
+            viewing_character = None
+        else:
+            key_map = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2, pygame.K_4: 3}
+            if event.key in key_map:
+                viewing_character = key_map[event.key]
+        if viewing_character is not None:
+            selected_hero_index = viewing_character
+        return True
+
+    if shop_visible:
+        key_map = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2, pygame.K_4: 3}
+        if event.key in key_map:
+            target_idx = key_map[event.key]
+            if target_idx < len(party_members):
+                selected_hero_index = target_idx
+                combat_message = f"Shopping with {party_members[target_idx]['name']}."
+        else:
+            should_close, gold, shop_msg = handle_shop_key(event, gold)
+            if should_close:
+                shop_visible = False
+            if shop_msg:
+                combat_message = shop_msg
+        return True
+
+    if training_hall_visible:
+        should_close, gold, selected_hero_index, hall_msg = handle_training_hall_key(
+            event, party_members, selected_hero_index, gold
+        )
+        if should_close:
+            training_hall_visible = False
+        if hall_msg:
+            combat_message = hall_msg
+        return True
+
+    if loot_visible:
+        should_close, selected_hero_index, loot_msg = handle_loot_key(
+            event, party_members, selected_hero_index, loot_items
+        )
+        if should_close:
+            loot_visible = False
+            loot_items = []
+            loot_gold = 0
+        if loot_msg:
+            combat_message = loot_msg
+        return True
+
+    if not in_combat and targeting_spell is None:
+        key_mapping = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2, pygame.K_4: 3}
+        if event.key in key_mapping:
+            target_idx = key_mapping[event.key]
+            target_hero = party_members[target_idx]
+            if target_hero["hp"] > 0:
+                if selected_hero_index == target_idx:
+                    viewing_character = target_idx
+                else:
+                    selected_hero_index = target_idx
+            else:
+                combat_message = f"{target_hero['name']} is fainted and cannot be selected!"
+        elif event.key == pygame.K_c:
+            hero = party_members[selected_hero_index]
+            if hero.get("spells"):
+                viewing_spell_book = hero
+            else:
+                combat_message = f"{hero['name']} has no spells!"
+        elif event.key == pygame.K_r:
+            allowed, reason = can_rest_here()
+            if allowed:
+                resting_confirmation = True
+            else:
+                combat_message = reason
+        elif event.key == pygame.K_m:
+            map_visible = True
+        elif event.key == pygame.K_SPACE:
+            if not open_nearby_chest():
+                interact_with_door_ahead()
+
+    if in_combat and current_opponent and current_opponent["alive"]:
+        if current_actor and current_actor != current_opponent:
+            hero = current_actor
+            if hero["hp"] > 0:
+                if event.key == pygame.K_a:
+                    dmg = combat.calculate_hero_attack_damage(hero, current_opponent)
+                    current_opponent["hp"] = max(0, current_opponent["hp"] - dmg)
+
+                    if current_opponent["hp"] <= 0:
+                        handle_enemy_defeated(
+                            hero,
+                            current_opponent,
+                            f"{hero['name']} defeats the {current_opponent['name']}!",
+                        )
+                    else:
+                        combat_message = f"{hero['name']} attacks for {dmg} damage! Next turn..."
+                        combat.turn_index += 1
+                elif event.key == pygame.K_c:
+                    if hero.get("spells"):
+                        viewing_spell_book = hero
+                    else:
+                        combat_message = f"{hero['name']} has no spell book!"
+                elif event.key == pygame.K_w:
+                    combat_message = f"{hero['name']} waits defensively. Next turn..."
+                    combat.turn_index += 1
+    else:
+        if not in_combat:
+            level_keys = {
+                pygame.K_F1: 1,
+                pygame.K_F2: 2,
+                pygame.K_F3: 3,
+                pygame.K_F4: 4,
+                pygame.K_F5: 5,
+                pygame.K_F6: 6,
+            }
+            if event.key in level_keys:
+                load_level(level_keys[event.key])
+            elif event.key == pygame.K_ESCAPE:
+                return False
+
+    return True
+
+
+def step_enemy_turn():
+    """Advances combat turn queue and executes enemy actions when it is the opponent's turn."""
+    global in_combat, combat_message, attack_flash_timer
+
+    if not (in_combat and current_opponent and current_opponent["alive"]):
+        return
+
+    if combat.turn_index < len(combat.turn_queue):
+        actor = combat.turn_queue[combat.turn_index]
+        if "hp" in actor and actor["hp"] <= 0:
+            combat.turn_index += 1
+        elif actor == current_opponent:
+            living_heroes = [h for h in party_members if h["hp"] > 0]
+            if living_heroes:
+                if combat.has_line_of_sight(posX, posY, current_opponent["x"], current_opponent["y"]):
+                    target = random.choice(living_heroes)
+                    dmg = combat.calculate_damage(current_opponent, target)
+                    target["hp"] = max(0, target["hp"] - dmg)
+                    attack_flash_timer = 20
+                    combat_message = f"{current_opponent['name']} attacks {target['name']} for {dmg} damage!"
+
+                    if all(h["hp"] <= 0 for h in party_members):
+                        combat_message = "Your party has fallen... Press ESC to quit."
+                        current_opponent["alive"] = False
+                        in_combat = False
+                else:
+                    combat_message = f"{current_opponent['name']} cannot reach you through the wall!"
+            combat.turn_index += 1
+    else:
+        combat.start_combat_round(current_opponent)
+
+
+def can_explore():
+    return (
+        viewing_character is None
+        and viewing_spell_book is None
+        and targeting_spell is None
+        and not resting_confirmation
+        and not in_combat
+        and not map_visible
+        and not shop_visible
+        and not training_hall_visible
+        and not loot_visible
+    )
+
+
+# ==========================================
+# MAIN GAME LOOP
+# ==========================================
+def main():
+    global selected_hero_index, posX, posY, dirX, dirY, planeX, planeY
+    global in_combat, current_opponent, combat_message, game_surface, gold
+
+    running = True
+    while running:
+        if party_members[selected_hero_index]["hp"] <= 0:
+            living_indices = [i for i, h in enumerate(party_members) if h["hp"] > 0]
+            if living_indices:
+                selected_hero_index = living_indices[0]
+
+        for hero in party_members:
+            if hero.get("heal_flash", 0) > 0:
+                hero["heal_flash"] -= 1
+
+        if in_combat and combat.turn_queue and combat.turn_index < len(combat.turn_queue):
+            current_actor = combat.turn_queue[combat.turn_index]
+        else:
+            current_actor = party_members[selected_hero_index]
+
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+            elif event.type == pygame.MOUSEBUTTONDOWN:
+                handle_mouse_click(event)
+            elif event.type == pygame.KEYDOWN:
+                if not handle_keydown(event, current_actor):
+                    running = False
+
+        step_enemy_turn()
+
+        if can_explore():
+            posX, posY, dirX, dirY, planeX, planeY = handle_player_movement(
+                posX, posY, dirX, dirY, planeX, planeY
+            )
+
+        if can_explore():
+            enc_in_combat, enc_opp, dirX, dirY, planeX, planeY, enc_msg = combat.check_enemy_encounters(
+                posX, posY, dirX, dirY, planeX, planeY, opponents, in_combat
+            )
+            if enc_in_combat and enc_opp:
+                in_combat = True
+                current_opponent = enc_opp
+                combat_message = enc_msg
+                combat.start_combat_round(current_opponent)
+
+        game_surface, combat_message, gold = render_game(
+            screen, game_surface, combat_message, gold, selected_hero_index
+        )
+
+        potion_msg = consume_last_potion_message()
+        if potion_msg:
+            combat_message = potion_msg
+            if in_combat and viewing_character is not None:
+                combat.turn_index += 1
+
+        present_scaled_surface(window, game_surface)
+        pygame.display.flip()
+        clock.tick(60)
+
+    pygame.quit()
+    sys.exit()
+
+
+if __name__ == "__main__":
+    main()
