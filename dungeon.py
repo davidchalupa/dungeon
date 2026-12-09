@@ -74,18 +74,51 @@ FLOOR_ARRAYS = {
     for tid, entry in FLOOR_TEXTURES.items()
 }
 
+CEILING_COLOR = (40, 40, 50)
+FLOOR_COLOR = (60, 50, 40)
+
+current_level_id = 1
+level_data = None
+WORLD_MAP = None
+active_texture_id = None
+
 floor_map_array = None
 floor_tex_arrays = {}
 floor_kind_lut = None
 floor_luts = []
 
-current_level_id = 1
-level_data = LEVELS[current_level_id]
-WORLD_MAP = level_data["map"]
-combat.WORLD_MAP = WORLD_MAP
-active_texture_id = level_data["texture_id"]
+opponents = []
+chests = []
+
+posX, posY = 1.5, 1.5
+dirX, dirY = -1.0, 0.0
+planeX, planeY = 0.0, 0.4
+
+selected_hero_index = 0
+viewing_character = None
+viewing_spell_book = None
+targeting_spell = None
+resting_confirmation = False
+map_visible = False
+spellcaster = None
+in_combat = False
+current_opponent = None
+combat_message = "Exploring the dungeon... Press [R] to Rest."
+attack_flash_timer = 0
+spell_effect_timer = 0
+food_portions = 20
+gold = 200
+shop_visible = False
+loot_visible = False
+loot_items = []
+loot_source_name = ""
+training_hall_visible = False
+loot_gold = 0
 
 
+# ==========================================
+# LEVEL & GAMEPLAY HELPERS
+# ==========================================
 def _expand_opponents(opponent_list):
     """Merges shorthand opponent data with global stats."""
     expanded = []
@@ -114,41 +147,6 @@ def _expand_chests(chest_list):
     return expanded
 
 
-opponents = _expand_opponents(level_data["opponents"])
-chests = _expand_chests(level_data.get("chests", []))
-
-posX, posY = 1.5, 1.5
-dirX, dirY = -1.0, 0.0
-planeX, planeY = 0.0, 0.4
-
-CEILING_COLOR = (40, 40, 50)
-FLOOR_COLOR = (60, 50, 40)
-
-selected_hero_index = 0
-viewing_character = None
-viewing_spell_book = None
-targeting_spell = None
-resting_confirmation = False
-map_visible = False
-spellcaster = None
-in_combat = False
-current_opponent = None
-combat_message = "Exploring the dungeon... Press [R] to Rest."
-attack_flash_timer = 0
-spell_effect_timer = 0
-food_portions = 20
-gold = 200
-shop_visible = False
-loot_visible = False
-loot_items = []
-loot_source_name = ""
-training_hall_visible = False
-loot_gold = 0
-
-
-# ==========================================
-# LEVEL & GAMEPLAY HELPERS
-# ==========================================
 def load_level(level_id):
     global current_level_id, level_data, WORLD_MAP
     global active_texture_id, posX, posY
@@ -185,6 +183,9 @@ def load_level(level_id):
         floor_kind_lut, floor_luts = build_floor_luts(np.array(WORLD_MAP), floor_tex_arrays)
     else:
         floor_kind_lut, floor_luts = None, []
+
+
+load_level(current_level_id)
 
 
 def _trigger_enemy_drop(opponent):
@@ -357,8 +358,47 @@ def interact_with_door_ahead():
 
 
 # ==========================================
-# RENDERING PIPELINE
+# VIEWPORT & RENDERING PIPELINE
 # ==========================================
+def get_viewport_rect(win_w, win_h):
+    """Computes the centered aspect-preserving destination rect on target_window."""
+    virtual_aspect = VIRTUAL_WIDTH / VIRTUAL_HEIGHT
+    window_aspect = win_w / win_h if win_h > 0 else virtual_aspect
+
+    if window_aspect > virtual_aspect:
+        scaled_h = win_h
+        scaled_w = int(scaled_h * virtual_aspect)
+        scale_x = (win_w - scaled_w) // 2
+        scale_y = 0
+    else:
+        scaled_w = win_w
+        scaled_h = int(scaled_w / virtual_aspect)
+        scale_x = 0
+        scale_y = (win_h - scaled_h) // 2
+
+    return pygame.Rect(scale_x, scale_y, scaled_w, scaled_h)
+
+
+def window_to_virtual_pos(win_pos, target_window):
+    """Maps window mouse coordinates into game_surface virtual coordinates, or None if outside."""
+    win_w, win_h = target_window.get_size()
+    viewport = get_viewport_rect(win_w, win_h)
+    wx, wy = win_pos
+
+    if viewport.width <= 0 or viewport.height <= 0:
+        return None
+    if not viewport.collidepoint(wx, wy):
+        return None
+
+    vx = int((wx - viewport.x) * (VIRTUAL_WIDTH / viewport.width))
+    vy = int((wy - viewport.y) * (VIRTUAL_HEIGHT / viewport.height))
+    return (vx, vy)
+
+
+def _apply_dialog_message(current_msg, dialog_msg):
+    return dialog_msg if dialog_msg else current_msg
+
+
 def render_game(screen, game_surface, combat_message, gold, selected_hero_index):
     global spell_effect_timer, attack_flash_timer
     """Render 3D floor/walls, sprites, and all UI overlays."""
@@ -680,8 +720,7 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
     elif shop_visible:
         hero = party_members[selected_hero_index]
         gold, shop_msg = draw_shop_dialog(game_surface, hero, gold)
-        if shop_msg:
-            combat_message = shop_msg
+        combat_message = _apply_dialog_message(combat_message, shop_msg)
     elif loot_visible:
         selected_hero_index, loot_msg = draw_loot_dialog(
             game_surface,
@@ -691,14 +730,12 @@ def render_game(screen, game_surface, combat_message, gold, selected_hero_index)
             loot_source_name,
             loot_gold,
         )
-        if loot_msg:
-            combat_message = loot_msg
+        combat_message = _apply_dialog_message(combat_message, loot_msg)
     elif training_hall_visible:
         gold, selected_hero_index, hall_msg = draw_training_hall_dialog(
             game_surface, party_members, selected_hero_index, gold
         )
-        if hall_msg:
-            combat_message = hall_msg
+        combat_message = _apply_dialog_message(combat_message, hall_msg)
 
     return game_surface, combat_message, gold
 
@@ -707,22 +744,9 @@ def present_scaled_surface(target_window, source_surface):
     """Scales source_surface while preserving aspect ratio and centers it on target_window."""
     target_window.fill((0, 0, 0))
     win_w, win_h = target_window.get_size()
-    virtual_aspect = VIRTUAL_WIDTH / VIRTUAL_HEIGHT
-    window_aspect = win_w / win_h if win_h > 0 else virtual_aspect
-
-    if window_aspect > virtual_aspect:
-        scaled_h = win_h
-        scaled_w = int(scaled_h * virtual_aspect)
-        scale_x = (win_w - scaled_w) // 2
-        scale_y = 0
-    else:
-        scaled_w = win_w
-        scaled_h = int(scaled_w / virtual_aspect)
-        scale_x = 0
-        scale_y = (win_h - scaled_h) // 2
-
-    scaled_output = pygame.transform.smoothscale(source_surface, (scaled_w, scaled_h))
-    target_window.blit(scaled_output, (scale_x, scale_y))
+    viewport = get_viewport_rect(win_w, win_h)
+    scaled_output = pygame.transform.smoothscale(source_surface, (viewport.width, viewport.height))
+    target_window.blit(scaled_output, viewport.topleft)
 
 
 # ==========================================
@@ -734,7 +758,11 @@ def handle_mouse_click(event):
     if event.button != 1:
         return
 
-    clicked_idx = check_party_portrait_click(event.pos, game_surface)
+    virtual_pos = window_to_virtual_pos(event.pos, window)
+    if virtual_pos is None:
+        return
+
+    clicked_idx = check_party_portrait_click(virtual_pos, game_surface)
     if clicked_idx is None:
         return
 
@@ -836,8 +864,7 @@ def handle_keydown(event, current_actor):
             should_close, gold, shop_msg = handle_shop_key(event, gold)
             if should_close:
                 shop_visible = False
-            if shop_msg:
-                combat_message = shop_msg
+            combat_message = _apply_dialog_message(combat_message, shop_msg)
         return True
 
     if training_hall_visible:
@@ -846,8 +873,7 @@ def handle_keydown(event, current_actor):
         )
         if should_close:
             training_hall_visible = False
-        if hall_msg:
-            combat_message = hall_msg
+        combat_message = _apply_dialog_message(combat_message, hall_msg)
         return True
 
     if loot_visible:
@@ -858,8 +884,7 @@ def handle_keydown(event, current_actor):
             loot_visible = False
             loot_items = []
             loot_gold = 0
-        if loot_msg:
-            combat_message = loot_msg
+        combat_message = _apply_dialog_message(combat_message, loot_msg)
         return True
 
     if not in_combat and targeting_spell is None:
