@@ -13,7 +13,6 @@ from assets.level_loader import (
     resolve_wall_texture_key,
 )
 from assets.items import ITEMS, initialize_item_assets, get_item
-from assets.levels import LEVELS
 from assets.enemies import ENEMY_STATS
 from assets.party_members import party_members, initialize_hero_avatars
 from assets.spells import SPELLS
@@ -146,7 +145,7 @@ initialize_item_assets()
 floor_caster = FloorCaster(RENDER_WIDTH, RENDER_HEIGHT)
 sky_surface = make_sky(RENDER_WIDTH, RENDER_HEIGHT // 2 + 1)
 
-RAW_LEVELS: dict[int, dict] = {**LEVELS, **load_levels_from_dir()}
+RAW_LEVELS: dict[int, dict] = load_levels_from_dir()
 
 CEILING_COLOR = (40, 40, 50)
 FLOOR_COLOR = (60, 50, 40)
