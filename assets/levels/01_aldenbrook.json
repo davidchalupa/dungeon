@@ -33,7 +33,17 @@
       "kind": "door",
       "solid": true,
       "wall_texture": "town_gate",
-      "legacy_id": 8
+      "legacy_id": 8,
+      "action": {
+        "type": "warp",
+        "target_level_id": 2,
+        "spawn": {
+          "x": 3.5,
+          "y": 19.5,
+          "dir_x": 0.0,
+          "dir_y": -1.0
+        }
+      }
     }
   },
   "map": [

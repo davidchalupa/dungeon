@@ -272,11 +272,17 @@ def _execute_cell_action(action: dict) -> bool:
             party_state.combat_message = f"This door leads to {ui_target} (coming soon!)."
             return True
     elif action_type == "warp":
-        target_id = action.get("target_level_id")
+        raw_target = action.get("target_level_id")
+        try:
+            target_id = int(raw_target) if raw_target is not None else None
+        except (TypeError, ValueError):
+            target_id = None
+
         if target_id in RAW_LEVELS:
             spawn = action.get("spawn")
-            load_level(int(target_id), spawn=spawn)
-            party_state.combat_message = f"Entered {world.level_data.get('name', f'Level {target_id}')}."
+            load_level(target_id, spawn=spawn)
+            level_name = (world.level_data or {}).get("name", f"Level {target_id}")
+            party_state.combat_message = f"Entered {level_name}."
             return True
         party_state.combat_message = "This passage leads nowhere."
         return True
@@ -1083,11 +1089,11 @@ def handle_keydown(event, current_actor):
         if not combat_state.in_combat:
             level_keys = {
                 pygame.K_F1: 1,
-                pygame.K_F2: 2,
                 pygame.K_F3: 3,
                 pygame.K_F4: 4,
                 pygame.K_F5: 5,
                 pygame.K_F6: 6,
+                pygame.K_F7: 7,
             }
             if event.key in level_keys:
                 load_level(level_keys[event.key])
