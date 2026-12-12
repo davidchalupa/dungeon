@@ -622,7 +622,7 @@ def render_game():
             elif is_slime:
                 sprite_scale = 0.65
             elif is_goblin:
-                sprite_scale = 0.95
+                sprite_scale = 1.05
             else:
                 sprite_scale = 1.35
 
