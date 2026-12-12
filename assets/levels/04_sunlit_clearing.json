@@ -1,0 +1,43 @@
+{
+  "id": 4,
+  "name": "The Sunlit Clearing",
+  "sky": true,
+  "default_wall": "brick",
+  "default_floor": "grass",
+  "legend": {
+    ".": {
+      "kind": "floor",
+      "solid": false,
+      "floor_texture": "grass",
+      "legacy_id": 0
+    },
+    "#": {
+      "kind": "wall",
+      "solid": true,
+      "wall_texture": "brick",
+      "legacy_id": 1
+    },
+    "~": {
+      "kind": "water",
+      "solid": false,
+      "floor_texture": "water",
+      "legacy_id": 2
+    }
+  },
+  "map": [
+    "############",
+    "#..........#",
+    "#...~~~....#",
+    "#..~~~~~...#",
+    "#...~~~....#",
+    "#..........#",
+    "############"
+  ],
+  "init_pos": {
+    "x": 1.5,
+    "y": 1.5
+  },
+  "opponents": [
+    { "type": "goblin_ghost", "x": 9.5, "y": 4.5 }
+  ]
+}

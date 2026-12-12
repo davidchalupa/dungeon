@@ -1,0 +1,46 @@
+{
+  "id": 6,
+  "name": "The Meadow House",
+  "sky": true,
+  "default_wall": "shop_wall",
+  "default_floor": "grass",
+  "legend": {
+    ".": {
+      "kind": "floor",
+      "solid": false,
+      "floor_texture": "grass",
+      "legacy_id": 0
+    },
+    "D": {
+      "kind": "door",
+      "solid": true,
+      "wall_texture": "shop_front",
+      "legacy_id": 4
+    },
+    "W": {
+      "kind": "wall",
+      "solid": true,
+      "wall_texture": "shop_wall",
+      "legacy_id": 6
+    }
+  },
+  "map": [
+    "............",
+    "............",
+    "............",
+    "............",
+    "............",
+    ".....WDW....",
+    ".....WWW....",
+    "............",
+    "............",
+    "............",
+    "............",
+    "............"
+  ],
+  "init_pos": {
+    "x": 6.0,
+    "y": 9.5
+  },
+  "opponents": []
+}

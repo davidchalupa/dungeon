@@ -1,0 +1,36 @@
+{
+  "id": 2,
+  "name": "The Stone Keep",
+  "sky": false,
+  "default_wall": "brick",
+  "legend": {
+    ".": {
+      "kind": "floor",
+      "solid": false,
+      "legacy_id": 0
+    },
+    "#": {
+      "kind": "wall",
+      "solid": true,
+      "wall_texture": "brick",
+      "legacy_id": 1
+    }
+  },
+  "map": [
+    "############",
+    "#..........#",
+    "#.##.##.##.#",
+    "#.#...#.#..#",
+    "#.#.#.#.##.#",
+    "#...#......#",
+    "############"
+  ],
+  "init_pos": {
+    "x": 1.5,
+    "y": 1.5
+  },
+  "opponents": [
+    { "type": "goblin_ghost", "x": 3.0, "y": 1.5 },
+    { "type": "goblin_ghost", "x": 9.5, "y": 1.5 }
+  ]
+}
