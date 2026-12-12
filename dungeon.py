@@ -5,10 +5,13 @@ import sys
 import pygame
 
 import numpy as np
-from engine.floor_and_sky import FloorCaster, surface_to_array, make_sky, build_floor_luts, draw_sun
+from engine.floor_and_sky import FloorCaster, make_sky, draw_sun
 
-from engine.textures import FLOOR_TEXTURES
-
+from assets.level_loader import (
+    compile_level,
+    load_levels_from_dir,
+    resolve_wall_texture_key,
+)
 from assets.items import ITEMS, initialize_item_assets, get_item
 from assets.levels import LEVELS
 from assets.enemies import ENEMY_STATS
@@ -18,17 +21,28 @@ import engine.combat as combat
 import engine.renderer as renderer
 from engine.procedural_sprites import (
     get_cached_procedural_goblin_ghost,
-    get_cached_procedural_cave_spider, SPIDER_ANIM_PHASES,
-    get_cached_procedural_slime, SLIME_ANIM_PHASES,
+    get_cached_procedural_cave_spider,
+    SPIDER_ANIM_PHASES,
+    get_cached_procedural_slime,
+    SLIME_ANIM_PHASES,
     get_cached_chest_sprite,
 )
-from ui.hud import draw_party_ui, draw_character_subscreen, draw_spell_book, consume_last_potion_message
-from ui.common import VIRTUAL_HEIGHT, VIRTUAL_WIDTH, initialize_fonts, check_party_portrait_click
+from ui.hud import (
+    draw_party_ui,
+    draw_character_subscreen,
+    draw_spell_book,
+    consume_last_potion_message,
+)
+from ui.common import (
+    VIRTUAL_HEIGHT,
+    VIRTUAL_WIDTH,
+    initialize_fonts,
+    check_party_portrait_click,
+)
 from ui.map import draw_map
 from ui.shop import draw_shop_dialog, handle_shop_key
 from ui.loot import draw_loot_dialog, handle_loot_key
 from ui.training_hall import draw_training_hall_dialog, handle_training_hall_key
-from assets import cell_types
 from engine.movement import handle_player_movement
 from engine.raycasting import cast_rays
 import engine.movement as movement
@@ -50,6 +64,9 @@ class WorldState:
     level_id: int = 1
     level_data: dict | None = None
     world_map: list | None = None
+    wall_tex_grid: list[list[str | None]] | None = None
+    actions_by_cell: dict[tuple[int, int], dict] = field(default_factory=dict)
+    step_actions_by_cell: dict[tuple[int, int], dict] = field(default_factory=dict)
     active_texture_id: int | str | None = None
     pos_x: float = 1.5
     pos_y: float = 1.5
@@ -59,10 +76,9 @@ class WorldState:
     plane_y: float = 0.4
     opponents: list = field(default_factory=list)
     chests: list = field(default_factory=list)
-    floor_map_array: np.ndarray | None = None
-    floor_tex_arrays: dict = field(default_factory=dict)
     floor_kind_lut: np.ndarray | None = None
     floor_luts: list = field(default_factory=list)
+    last_step_cell: tuple[int, int] | None = None
 
 
 @dataclass
@@ -130,15 +146,7 @@ initialize_item_assets()
 floor_caster = FloorCaster(RENDER_WIDTH, RENDER_HEIGHT)
 sky_surface = make_sky(RENDER_WIDTH, RENDER_HEIGHT // 2 + 1)
 
-
-def _to_frames(entry):
-    return entry if isinstance(entry, list) else [entry]
-
-
-FLOOR_ARRAYS = {
-    tid: [surface_to_array(f) for f in _to_frames(entry)]
-    for tid, entry in FLOOR_TEXTURES.items()
-}
+RAW_LEVELS: dict[int, dict] = {**LEVELS, **load_levels_from_dir()}
 
 CEILING_COLOR = (40, 40, 50)
 FLOOR_COLOR = (60, 50, 40)
@@ -180,47 +188,100 @@ def _expand_chests(chest_list):
     return expanded
 
 
-def load_level(level_id):
-    level_data = LEVELS[level_id]
-    world_map = level_data["map"]
+def _apply_orientation(dir_x: float, dir_y: float):
+    """Sets normalized facing vector and perpendicular camera plane."""
+    length = math.hypot(dir_x, dir_y)
+    if length <= 1e-6:
+        dir_x, dir_y = -1.0, 0.0
+    else:
+        dir_x, dir_y = dir_x / length, dir_y / length
+
+    plane_scale = 0.4
+    world.dir_x = dir_x
+    world.dir_y = dir_y
+    world.plane_x = dir_y * plane_scale
+    world.plane_y = -dir_x * plane_scale
+
+
+def load_level(level_id, spawn: dict | None = None):
+    raw_level = RAW_LEVELS[level_id]
+    compiled = compile_level(raw_level)
+    world_map = compiled["world_map"]
     combat.WORLD_MAP = world_map
 
     world.level_id = level_id
-    world.level_data = level_data
+    world.level_data = raw_level
     world.world_map = world_map
-    world.active_texture_id = level_data["texture_id"]
+    world.wall_tex_grid = compiled["wall_tex_grid"]
+    world.actions_by_cell = compiled["actions_by_cell"]
+    world.step_actions_by_cell = compiled["step_actions_by_cell"]
+    world.active_texture_id = resolve_wall_texture_key(
+        raw_level.get("default_wall", raw_level.get("texture_id", compiled["default_wall"])),
+        fallback=compiled["default_wall"],
+    )
 
-    world.pos_x = level_data["init_pos"]["x"]
-    world.pos_y = level_data["init_pos"]["y"]
-    world.dir_x, world.dir_y = -1.0, 0.0
-    world.plane_x, world.plane_y = 0.0, 0.4
+    init_pos = compiled["init_pos"]
+    if spawn:
+        world.pos_x = float(spawn.get("x", init_pos["x"]))
+        world.pos_y = float(spawn.get("y", init_pos["y"]))
+        if "dir_x" in spawn or "dir_y" in spawn:
+            _apply_orientation(
+                float(spawn.get("dir_x", -1.0)),
+                float(spawn.get("dir_y", 0.0)),
+            )
+        else:
+            _apply_orientation(-1.0, 0.0)
+    else:
+        world.pos_x = float(init_pos["x"])
+        world.pos_y = float(init_pos["y"])
+        _apply_orientation(-1.0, 0.0)
 
-    world.opponents = _expand_opponents(level_data["opponents"])
-    world.chests = _expand_chests(level_data.get("chests", []))
+    world.opponents = _expand_opponents(compiled["opponents"])
+    world.chests = _expand_chests(compiled["chests"])
     movement.CHEST_COLLIDERS = [(c["x"], c["y"]) for c in world.chests]
 
     combat_state.in_combat = False
     combat_state.current_opponent = None
     party_state.combat_message = "Exploring the dungeon... Press [R] to Rest."
 
-    world.floor_map_array = np.array(world_map)
-    floor_tex_arrays = {}
-    fid = level_data.get("floor_texture_id")
-    if fid:
-        floor_tex_arrays[0] = FLOOR_ARRAYS[fid]
-    if any(2 in row for row in world_map):
-        floor_tex_arrays[2] = FLOOR_ARRAYS[2]
-
-    world.floor_tex_arrays = floor_tex_arrays
-    if floor_tex_arrays:
-        world.floor_kind_lut, world.floor_luts = build_floor_luts(
-            np.array(world_map), floor_tex_arrays
-        )
-    else:
-        world.floor_kind_lut, world.floor_luts = None, []
+    world.floor_kind_lut = compiled["floor_kind_lut"]
+    world.floor_luts = compiled["floor_luts"]
+    world.last_step_cell = (int(world.pos_x), int(world.pos_y))
 
 
 load_level(world.level_id)
+
+
+def _execute_cell_action(action: dict) -> bool:
+    """Executes a door or cell action dict; returns True if an action ran."""
+    if not action:
+        return False
+
+    action_type = action.get("type")
+    if action_type == "open_ui":
+        ui_target = action.get("ui")
+        if ui_target == "blacksmith":
+            ui_state.shop_visible = True
+            party_state.combat_message = "Entered the Blacksmith Shop."
+            return True
+        if ui_target == "training_hall":
+            ui_state.training_hall_visible = True
+            party_state.combat_message = "Entered the Training Hall."
+            return True
+        if ui_target:
+            party_state.combat_message = f"This door leads to {ui_target} (coming soon!)."
+            return True
+    elif action_type == "warp":
+        target_id = action.get("target_level_id")
+        if target_id in RAW_LEVELS:
+            spawn = action.get("spawn")
+            load_level(int(target_id), spawn=spawn)
+            party_state.combat_message = f"Entered {world.level_data.get('name', f'Level {target_id}')}."
+            return True
+        party_state.combat_message = "This passage leads nowhere."
+        return True
+
+    return False
 
 
 def _trigger_enemy_drop(opponent):
@@ -368,15 +429,14 @@ def open_nearby_chest():
 
 
 def interact_with_door_ahead():
-    """Checks up to 2.0 units ahead for an interactive door cell and triggers its action."""
+    """Checks up to 2.0 units ahead for an interactive door/cell and triggers its action."""
     world_map = world.world_map
-    level_data = world.level_data
     target_cell = None
     for dist in [0.5, 1.0, 1.5, 2.0]:
         cx = int(world.pos_x + world.dir_x * dist)
         cy = int(world.pos_y + world.dir_y * dist)
         if 0 <= cx < len(world_map[0]) and 0 <= cy < len(world_map):
-            if world_map[cy][cx] in (4, 7, 8):
+            if (cx, cy) in world.actions_by_cell or world_map[cy][cx] in (4, 7, 8):
                 target_cell = (cx, cy)
                 break
 
@@ -384,18 +444,31 @@ def interact_with_door_ahead():
         party_state.combat_message = "Nothing to interact with nearby."
         return
 
-    doors_config = level_data.get("doors", {})
-    action = doors_config.get(target_cell)
-    if action == "blacksmith":
-        ui_state.shop_visible = True
-        party_state.combat_message = "Entered the Blacksmith Shop."
-    elif action == "training_hall":
-        ui_state.training_hall_visible = True
-        party_state.combat_message = "Entered the Training Hall."
-    elif action:
-        party_state.combat_message = f"This door leads to {action} (coming soon!)."
+    action = world.actions_by_cell.get(target_cell)
+    if action:
+        _execute_cell_action(action)
     else:
         party_state.combat_message = "This door is locked or leads nowhere."
+
+
+def _resolve_ray_cell(data, pos_x: float, pos_y: float) -> tuple[int, int]:
+    """Returns integer (map_x, map_y) for a ray hit, falling back to hit-point projection."""
+    if "mapX" in data and "mapY" in data:
+        return int(data["mapX"]), int(data["mapY"])
+
+    perp_dist = max(0.0, float(data.get("perpWallDist", 0.0)))
+    ray_dx = float(data.get("rayDirX", 0.0))
+    ray_dy = float(data.get("rayDirY", 0.0))
+    side = int(data.get("side", 0))
+
+    hit_x = pos_x + ray_dx * perp_dist
+    hit_y = pos_y + ray_dy * perp_dist
+    if side == 0:
+        hit_x += 1e-4 if ray_dx >= 0 else -1e-4
+    else:
+        hit_y += 1e-4 if ray_dy >= 0 else -1e-4
+
+    return int(hit_x), int(hit_y)
 
 
 # ==========================================
@@ -473,12 +546,6 @@ def render_game():
     tex_res = 256
     ray_cache = cast_rays(pos_x, pos_y, dir_x, dir_y, plane_x, plane_y, world_map, RENDER_WIDTH)
 
-    default_strips = renderer.TEXTURE_STRIPS[world.active_texture_id]
-    shop_door_strips = renderer.TEXTURE_STRIPS.get(4, default_strips)
-    shop_wall_strips = renderer.TEXTURE_STRIPS.get(6, default_strips)
-    town_door_strips = renderer.TEXTURE_STRIPS.get(7, default_strips)
-    town_gate_strips = renderer.TEXTURE_STRIPS.get(8, default_strips)
-
     for x in range(RENDER_WIDTH):
         data = ray_cache[x]
         if data["hit"] != 1:
@@ -504,20 +571,13 @@ def render_game():
         if side == 1 and rayDirY > 0:
             texX = tex_res - texX - 1
 
-        try:
-            cell_t = data["cell_type"]
-            if cell_t == 4:
-                wall_strips = shop_door_strips
-            elif cell_t == 6:
-                wall_strips = shop_wall_strips
-            elif cell_t == 7:
-                wall_strips = town_door_strips
-            elif cell_t == 8:
-                wall_strips = town_gate_strips
-            else:
-                wall_strips = default_strips
+        map_x, map_y = _resolve_ray_cell(data, pos_x, pos_y)
+        wall_strips = renderer.get_wall_strips(
+            world.wall_tex_grid, map_x, map_y, world.active_texture_id
+        )
 
-            wall_strip = wall_strips[texX]
+        try:
+            wall_strip = wall_strips[texX % len(wall_strips)]
             scaled_strip = pygame.transform.scale(wall_strip, (1, lineHeight))
 
             if side == 1:
@@ -1088,6 +1148,17 @@ def can_explore():
     )
 
 
+def _check_step_cell_action():
+    """Triggers step_action once when entering a new cell that defines one."""
+    cell = (int(world.pos_x), int(world.pos_y))
+    if cell == world.last_step_cell:
+        return
+    world.last_step_cell = cell
+    step_action = world.step_actions_by_cell.get(cell)
+    if step_action:
+        _execute_cell_action(step_action)
+
+
 # ==========================================
 # MAIN GAME LOOP
 # ==========================================
@@ -1135,6 +1206,7 @@ def main():
                     world.plane_y,
                 )
             )
+            _check_step_cell_action()
 
         if can_explore():
             (

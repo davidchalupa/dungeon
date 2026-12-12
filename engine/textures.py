@@ -456,19 +456,56 @@ def create_town_gate_texture():
     return surf
 
 
-TEXTURES = {
-    1: create_running_bond_brick_texture(),
-    2: create_organic_texture(),
-    3: create_mossy_fieldstone_texture(),
-    4: create_shop_front_texture(),
-    5: create_running_bond_brick_texture_alternative(),
-    6: create_shop_wall_texture(),
-    7: create_mossy_fieldstone_door_texture(),
-    8: create_town_gate_texture(),
+def create_grass_flowers_texture(seed: int = 17):
+    """Grass surface dotted with wildflowers for outdoor clearings and meadows."""
+    surf = create_grass_texture()
+    tex_size = surf.get_width()
+    tex_rng = random.Random(seed)
+    flower_colors = [(235, 230, 120), (240, 240, 245), (210, 130, 190)]
+
+    for _ in range(24):
+        fx = tex_rng.randint(0, tex_size - 1)
+        fy = tex_rng.randint(0, tex_size - 1)
+        col = tex_rng.choice(flower_colors)
+        _tiled(surf, lambda ox, oy: pygame.draw.rect(surf, col, (fx + ox, fy + oy, 2, 2)))
+    return surf
+
+
+# Named procedural wall textures (easy to expand with new generators/variants)
+WALL_TEXTURES: dict[str, pygame.Surface] = {
+    "brick": create_running_bond_brick_texture(),
+    "brick_alt": create_running_bond_brick_texture_alternative(),
+    "organic": create_organic_texture(),
+    "mossy_stone": create_mossy_fieldstone_texture(),
+    "stone_blocks": create_stone_texture(),
+    "shop_front": create_shop_front_texture(),
+    "shop_wall": create_shop_wall_texture(),
+    "town_door": create_mossy_fieldstone_door_texture(),
+    "town_gate": create_town_gate_texture(),
 }
 
-FLOOR_TEXTURES = {
-    1: create_grass_texture(),
-    2: [create_water_texture(f) for f in range(WATER_FRAME_COUNT)],  # animated
-    3: create_cobblestone_texture(),
+# Named procedural floor textures (single Surface or animated list[Surface])
+FLOOR_TEXTURES: dict[str, pygame.Surface | list[pygame.Surface]] = {
+    "grass": create_grass_texture(),
+    "grass_flowers": create_grass_flowers_texture(),
+    "water": [create_water_texture(f) for f in range(WATER_FRAME_COUNT)],
+    "cobblestone": create_cobblestone_texture(),
+}
+
+# Backward-compatible numeric aliases so existing callers don't break immediately
+LEGACY_WALL_TEXTURE_KEYS = {
+    1: "brick",
+    2: "organic",
+    3: "mossy_stone",
+    4: "shop_front",
+    5: "brick_alt",
+    6: "shop_wall",
+    7: "town_door",
+    8: "town_gate",
+}
+
+LEGACY_FLOOR_TEXTURE_KEYS = {
+    1: "grass",
+    2: "water",
+    3: "cobblestone",
 }

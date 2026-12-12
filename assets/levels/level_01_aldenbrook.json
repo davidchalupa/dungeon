@@ -1,0 +1,67 @@
+{
+  "id": 1,
+  "name": "Town of Aldenbrook",
+  "sky": true,
+  "default_floor": "cobblestone",
+  "default_wall": "mossy_stone",
+  "legend": {
+    ".": {
+      "kind": "floor",
+      "solid": false,
+      "floor_texture": "cobblestone",
+      "legacy_id": 0
+    },
+    "B": {
+      "kind": "wall",
+      "solid": true,
+      "wall_texture": "mossy_stone",
+      "legacy_id": 1
+    },
+    "M": {
+      "kind": "wall",
+      "solid": true,
+      "wall_texture": "mossy_stone",
+      "legacy_id": 3
+    },
+    "d": {
+      "kind": "door",
+      "solid": true,
+      "wall_texture": "town_door",
+      "legacy_id": 7
+    },
+    "G": {
+      "kind": "door",
+      "solid": true,
+      "wall_texture": "town_gate",
+      "legacy_id": 8
+    }
+  },
+  "map": [
+    "BBBBBBBBBBBBBBBB",
+    "B..............B",
+    "B...MMM...MMM..B",
+    "B...MdM...MdM..B",
+    "B...M.M...M.M..B",
+    "B..............B",
+    "BMMM...........B",
+    "BMd.........MMMB",
+    "BMMM........dMMB",
+    "B...........MMMB",
+    "B..............B",
+    "B..........M...B",
+    "B.........MdM..B",
+    "B..............B",
+    "B..............B",
+    "B.MGM..........B",
+    "BBBBBBBBBBBBBBBB"
+  ],
+  "init_pos": {
+    "x": 1.5,
+    "y": 1.5
+  },
+  "doors": {
+    "5,3": "blacksmith",
+    "11,3": "training_hall"
+  },
+  "opponents": []
+}
