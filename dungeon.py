@@ -18,14 +18,10 @@ from assets.party_members import party_members, initialize_hero_avatars
 from assets.spells import SPELLS
 import engine.combat as combat
 import engine.renderer as renderer
-from engine.procedural_sprites import (
-    get_cached_procedural_goblin_ghost,
-    get_cached_procedural_cave_spider,
-    SPIDER_ANIM_PHASES,
-    get_cached_procedural_slime,
-    SLIME_ANIM_PHASES,
-    get_cached_chest_sprite,
-)
+from engine.procedural_sprites.goblin_ghost import get_cached_procedural_goblin_ghost
+from engine.procedural_sprites.spider import get_cached_procedural_cave_spider, SPIDER_ANIM_PHASES
+from engine.procedural_sprites.slime import get_cached_procedural_slime, SLIME_ANIM_PHASES
+from engine.procedural_sprites.chest import get_cached_chest_sprite
 from ui.hud import (
     draw_party_ui,
     draw_character_subscreen,
