@@ -22,6 +22,7 @@ from engine.procedural_sprites.goblin_ghost import get_cached_procedural_goblin_
 from engine.procedural_sprites.spider import get_cached_procedural_cave_spider, SPIDER_ANIM_PHASES
 from engine.procedural_sprites.slime import get_cached_procedural_slime, SLIME_ANIM_PHASES
 from engine.procedural_sprites.chest import get_cached_chest_sprite
+from engine.procedural_sprites.goblin import get_cached_goblin_sprite, GOBLIN_ANIM_FRAMES
 from ui.hud import (
     draw_party_ui,
     draw_character_subscreen,
@@ -608,9 +609,11 @@ def render_game():
         if transformY > 0.2:
             screenX = int((RENDER_WIDTH / 2) * (1.0 + transformX / transformY))
 
+            sprite_kind = ent.get("sprite") if ent_kind == "opp" else None
             is_chest = ent_kind == "chest"
-            is_spider = ent_kind == "opp" and ent.get("sprite") == "spider"
-            is_slime = ent_kind == "opp" and ent.get("sprite") == "slime"
+            is_spider = sprite_kind == "spider"
+            is_slime = sprite_kind == "slime"
+            is_goblin = sprite_kind == "goblin"
 
             if is_chest:
                 sprite_scale = 0.5
@@ -618,11 +621,13 @@ def render_game():
                 sprite_scale = 0.55
             elif is_slime:
                 sprite_scale = 0.65
+            elif is_goblin:
+                sprite_scale = 0.95
             else:
                 sprite_scale = 1.35
 
-            spriteHeight = abs(int(RENDER_HEIGHT / transformY * sprite_scale))
-            spriteWidth = abs(int(RENDER_HEIGHT / transformY * sprite_scale))
+            spriteHeight = max(10, abs(int(RENDER_HEIGHT / transformY * sprite_scale)))
+            spriteWidth = max(10, abs(int(RENDER_HEIGHT / transformY * sprite_scale)))
 
             if is_chest:
                 base_shift = int(spriteHeight * 0.58)
@@ -636,67 +641,95 @@ def render_game():
                 base_shift = int(spriteHeight * 0.38)
                 distance_boost = int(max(0, 80 - spriteHeight) * 0.30) if spriteHeight < 80 else 0
                 vertical_shift = base_shift + distance_boost
+            elif is_goblin:
+                base_shift = int(spriteHeight * 0.14)
+                distance_boost = int(max(0, 80 - spriteHeight) * 0.15) if spriteHeight < 80 else 0
+                vertical_shift = base_shift + distance_boost
             else:
                 vertical_shift = 0
 
-            drawStartY = max(0, (RENDER_HEIGHT - spriteHeight) // 2 + vertical_shift)
-            drawEndY = min(RENDER_HEIGHT, (RENDER_HEIGHT + spriteHeight) // 2 + vertical_shift)
-            drawStartX = max(0, screenX - spriteWidth // 2)
-            drawEndX = min(RENDER_WIDTH, screenX + spriteWidth // 2)
+            # Unclamped full sprite bounds (used for exact UV/subsurface alignment when clipped)
+            full_left = screenX - spriteWidth // 2
+            full_top = (RENDER_HEIGHT - spriteHeight) // 2 + vertical_shift
+
+            drawStartY = max(0, full_top)
+            drawEndY = min(RENDER_HEIGHT, full_top + spriteHeight)
+            drawStartX = max(0, full_left)
+            drawEndX = min(RENDER_WIDTH, full_left + spriteWidth)
 
             if drawEndX <= drawStartX or drawEndY <= drawStartY:
                 continue
 
             surf_w = drawEndX - drawStartX
             surf_h = drawEndY - drawStartY
+            crop_x = drawStartX - full_left
+            crop_y = drawStartY - full_top
 
             is_current = ent_kind == "opp" and combat_state.in_combat and current_opponent == ent
             flashing = is_current and (
-                combat_state.attack_flash_timer > 0 or combat_state.spell_effect_timer > 0
+                    combat_state.attack_flash_timer > 0 or combat_state.spell_effect_timer > 0
             )
 
             if is_chest:
-                ghost_surf = get_cached_chest_sprite(surf_w, surf_h, ent["open"])
+                sprite_surf = get_cached_chest_sprite(spriteWidth, spriteHeight, ent["open"])
             elif is_spider:
                 anim_phase = (pygame.time.get_ticks() // 40) % SPIDER_ANIM_PHASES
                 spider_color = (180, 50, 40) if flashing else (45, 42, 40)
-                ghost_surf = get_cached_procedural_cave_spider(
-                    surf_w, surf_h, spider_color, anim_phase
+                sprite_surf = get_cached_procedural_cave_spider(
+                    spriteWidth, spriteHeight, spider_color, anim_phase
                 )
             elif is_slime:
                 anim_phase = (pygame.time.get_ticks() // 120) % SLIME_ANIM_PHASES
                 slime_color = (230, 80, 180) if flashing else (50, 210, 100)
-                ghost_surf = get_cached_procedural_slime(
-                    surf_w, surf_h, slime_color, anim_phase
+                sprite_surf = get_cached_procedural_slime(
+                    spriteWidth, spriteHeight, slime_color, anim_phase
+                )
+            elif is_goblin:
+                goblin_state = ent.get("ai_state") or (
+                    "attack" if is_current and combat_state.attack_flash_timer > 0 else "walk")
+                step_ms = 140 if goblin_state in ("walk", "windup", "attack") else 240
+                anim_frame = (pygame.time.get_ticks() // step_ms + int(ent.get("x", 0) * 10)) % GOBLIN_ANIM_FRAMES
+                skin_rgb = (215, 75, 65) if flashing else ent.get("skin_rgb", (86, 146, 62))
+                tunic_rgb = (160, 55, 50) if flashing else ent.get("tunic_rgb", (118, 66, 44))
+                facing = -1 if transformX < -0.15 else 1
+                sprite_surf = get_cached_goblin_sprite(
+                    width=spriteWidth,
+                    height=spriteHeight,
+                    anim_frame=anim_frame,
+                    state=goblin_state,
+                    skin_rgb=skin_rgb,
+                    tunic_rgb=tunic_rgb,
+                    seed=ent.get("seed", 101),
+                    facing=facing,
                 )
             else:
                 body_color = (200, 60, 60) if flashing else (70, 190, 160)
                 breath = int(math.sin(pygame.time.get_ticks() * 0.008 + ent["x"]) * 6)
-                ghost_surf = get_cached_procedural_goblin_ghost(
-                    surf_w, surf_h, body_color, breath
+                sprite_surf = get_cached_procedural_goblin_ghost(
+                    spriteWidth, spriteHeight, body_color, breath
                 )
 
             span_start = None
             for x in range(drawStartX, drawEndX):
                 col_visible = (0 <= x < RENDER_WIDTH) and (
-                    transformY <= ray_cache[x]["perpWallDist"] + 1e-4
+                        transformY <= ray_cache[x]["perpWallDist"] + 1e-4
                 )
                 if col_visible and span_start is None:
                     span_start = x
                 elif not col_visible and span_start is not None:
-                    src_x = span_start - drawStartX
+                    src_x = crop_x + (span_start - drawStartX)
                     span_w = x - span_start
                     screen.blit(
-                        ghost_surf.subsurface((src_x, 0, span_w, surf_h)),
+                        sprite_surf.subsurface((src_x, crop_y, span_w, surf_h)),
                         (span_start, drawStartY),
                     )
                     span_start = None
 
             if span_start is not None:
-                src_x = span_start - drawStartX
+                src_x = crop_x + (span_start - drawStartX)
                 span_w = drawEndX - span_start
                 screen.blit(
-                    ghost_surf.subsurface((src_x, 0, span_w, surf_h)),
+                    sprite_surf.subsurface((src_x, crop_y, span_w, surf_h)),
                     (span_start, drawStartY),
                 )
 
@@ -1084,6 +1117,7 @@ def handle_keydown(event, current_actor):
         if not combat_state.in_combat:
             level_keys = {
                 pygame.K_F1: 1,
+                pygame.K_F2: 2,
                 pygame.K_F3: 3,
                 pygame.K_F4: 4,
                 pygame.K_F5: 5,
