@@ -105,10 +105,8 @@ def compile_level(level_data: dict) -> dict:
 
                 if spec.kind == "water":
                     f_key = resolve_floor_texture_key(spec.floor_texture, fallback="water")
-                elif not spec.is_solid():
-                    f_key = resolve_floor_texture_key(spec.floor_texture, fallback=default_floor_key)
                 else:
-                    f_key = None
+                    f_key = resolve_floor_texture_key(spec.floor_texture, fallback=default_floor_key)
                 f_row.append(f_key)
 
                 if spec.action:

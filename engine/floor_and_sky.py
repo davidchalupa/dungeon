@@ -65,6 +65,7 @@ def build_floor_luts(map_array, tex_arrays):
     values = sorted(frames)
     kind_of = {v: i for i, v in enumerate(values)}
 
+    # Default to 0 only when values exist; keep mapping explicit
     kind_lut = np.zeros(map_array.shape, dtype=np.int32)
     for value, kind in kind_of.items():
         kind_lut[map_array == value] = kind
