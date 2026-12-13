@@ -927,11 +927,12 @@ def handle_mouse_click(event):
         return
 
     virtual_pos = window_to_virtual_pos(event.pos, display.window)
-    if virtual_pos is None:
-        return
-
-    clicked_idx = check_party_portrait_click(virtual_pos, display.game_surface)
-    if clicked_idx is None:
+    clicked_idx = (
+        check_party_portrait_click(virtual_pos, display.game_surface)
+        if virtual_pos is not None
+        else None
+    )
+    if virtual_pos is None or clicked_idx is None:
         return
 
     target_hero = party_members[clicked_idx]
@@ -969,9 +970,7 @@ def handle_keydown(event, current_actor):
     if event.key == pygame.K_F11:
         display.is_fullscreen = not display.is_fullscreen
         if display.is_fullscreen:
-            display.window = pygame.display.set_mode(
-                (DESKTOP_WIDTH, DESKTOP_HEIGHT), pygame.FULLSCREEN
-            )
+            display.window = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
         else:
             display.window = pygame.display.set_mode((INIT_WIDTH, INIT_HEIGHT), pygame.RESIZABLE)
         return True

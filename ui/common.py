@@ -21,11 +21,12 @@ def get_fonts():
     return font_med, font_large, font_title
 
 
-def check_party_portrait_click(raw_pos, surface):
-    """Checks if a click hit any global party portrait and returns the hero index (0-3) or None."""
-    virt_pos = get_virtual_mouse_pos_from_raw(raw_pos, surface)
+def check_party_portrait_click(virtual_pos, surface):
+    """Checks if a virtual-space position hit any global party portrait and returns index (0-3) or None."""
+    if virtual_pos is None:
+        return None
     for i, rect in enumerate(global_party_portrait_rects):
-        if rect.collidepoint(virt_pos):
+        if rect.collidepoint(virtual_pos):
             return i
     return None
 
