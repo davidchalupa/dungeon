@@ -472,89 +472,188 @@ def create_grass_flowers_texture(seed: int = 17):
 
 
 def create_hills_texture():
-    """Rolling hills in opaque gray-brown with smooth value-noise shading and
-    lit crest rims. The area above the ridgelines is fully transparent, so the
-    sky and scenery behind the cell stay visible over the hills."""
+    """Professional, unified crystalline slate-gray mountain rock texture (256x256 SRCALPHA).
+    Covers most of the cell with one main spire and one secondary spire near the top,
+    using 3D-normal-shaded triangular rock facets that blend cohesively."""
     tex_size = 256
     surf = pygame.Surface((tex_size, tex_size), pygame.SRCALPHA)
-    tex_rng = random.Random(91)
+    rng = random.Random(91)
 
-    def make_ridge(base_y, amp, rng):
-        """Smooth ridgeline from summed sines; whole frequencies wrap seamlessly."""
-        phase1, phase2, phase3 = (rng.uniform(0, math.tau) for _ in range(3))
-        k1, k2, k3 = rng.randint(2, 3), rng.randint(5, 7), rng.randint(11, 16)
-        ridge = []
-        for x in range(tex_size):
-            t = math.tau * x / tex_size
-            ridge.append(int(
-                base_y
-                + amp * 0.6 * math.sin(k1 * t + phase1)
-                + amp * 0.3 * math.sin(k2 * t + phase2)
-                + amp * 0.15 * math.sin(k3 * t + phase3)
-            ))
-        return ridge
-
-    def make_noise(rng, cells=6, strength=13.0):
-        """Seamless (horizontally wrapping) smooth value-noise sampler."""
-        grid = [[rng.uniform(-1, 1) for _ in range(cells + 1)] for _ in range(cells + 1)]
-        for row in grid:
-            row[cells] = row[0]  # wrap left/right edges
-
-        def sample(x, y):
-            fx, fy = x * cells / tex_size, y * cells / tex_size
-            x0, y0 = int(fx) % cells, min(int(fy), cells - 1)
-            tx, ty = fx - int(fx), fy - int(fy)
-            tx = tx * tx * (3 - 2 * tx)  # smoothstep for soft blobs
-            ty = ty * ty * (3 - 2 * ty)
-            top = grid[y0][x0] * (1 - tx) + grid[y0][x0 + 1] * tx
-            bot = grid[y0 + 1][x0] * (1 - tx) + grid[y0 + 1][x0 + 1] * tx
-            return (top * (1 - ty) + bot * ty) * strength
-
-        return sample
-
-    # (base_y, amplitude, color, relief) from farthest to nearest; higher
-    # base_y values than v1 push every ridgeline up the wall face.
-    layers = [
-        (96, 30, (152, 150, 158), 0.9),   # far ridge: hazy cool gray
-        (134, 38, (130, 115, 100), 1.0),  # mid ridge: gray-brown
-        (176, 44, (102, 90, 78), 1.15),   # near ridge: warm brown
+    # 1. Unified rocky silhouette with 2 sharp spires near the top and craggy shoulders
+    # Format: (x, y) from left edge (0) to right edge (256)
+    ridge_pts = [
+        (0, 108),
+        (18, 92),
+        (34, 98),
+        (54, 64),
+        (68, 72),
+        (88, 36),     # Secondary spire
+        (104, 58),
+        (120, 52),
+        (146, 12),    # Primary tall spire near top of cell
+        (164, 46),
+        (178, 42),
+        (198, 76),
+        (216, 70),
+        (238, 96),
+        (256, 108),   # Matches left edge y=108 for clean horizontal tiling
     ]
 
-    for base_y, amp, (r, g, b), relief in layers:
-        ridge = make_ridge(base_y, amp, tex_rng)
-        noise = make_noise(tex_rng, cells=6, strength=13.0 * relief)
+    # Interpolate ridge height at any x
+    def ridge_y_at(x: float) -> float:
+        x = max(0.0, min(float(tex_size), x))
+        for i in range(len(ridge_pts) - 1):
+            x0, y0 = ridge_pts[i]
+            x1, y1 = ridge_pts[i + 1]
+            if x0 <= x <= x1:
+                if x1 == x0:
+                    return float(y0)
+                t = (x - x0) / (x1 - x0)
+                return y0 + t * (y1 - y0)
+        return float(ridge_pts[-1][1])
 
-        for x, ry in enumerate(ridge):
-            for y in range(max(0, ry), tex_size):
-                depth = y - ry
-                shade = 16 - min(26, depth // 3)  # lit crest fading to shaded base
-                n = noise(x, y)
-                surf.set_at((x, y), (
-                    max(0, min(255, r + shade + n)),
-                    max(0, min(255, g + shade + n * 0.9)),
-                    max(0, min(255, b + shade + n * 0.7)),
+    # 2. Build a jittered 3D heightfield mesh over the rock body for crystalline facets
+    cols, rows = 14, 14
+    cell_w = tex_size / cols
+    cell_h = tex_size / rows
+
+    # Major structural ridge lines (x_top, x_bot) that push vertices outward (higher z)
+    spines = [
+        (88.0, 62.0, 26.0),    # Spine descending from secondary spire
+        (146.0, 134.0, 34.0),  # Main central spine descending from primary spire
+        (146.0, 188.0, 22.0),  # Secondary diagonal spur
+        (54.0, 28.0, 16.0),    # Left shoulder ridge
+        (198.0, 226.0, 16.0),  # Right shoulder ridge
+    ]
+
+    def sample_elevation(px: float, py: float) -> float:
+        """Compute pseudo-3D rock relief height (z) for crystalline facet normals."""
+        ry = ridge_y_at(px)
+        depth = max(0.0, py - ry)
+        # Base taper: thicker near bottom, sharp near crest
+        z = min(45.0, depth * 0.24)
+        # Add crystalline ridge spines
+        for sx_top, sx_bot, strength in spines:
+            t = max(0.0, min(1.0, (py - 12.0) / (tex_size - 12.0)))
+            sx = sx_top + (sx_bot - sx_top) * t
+            dist = abs(px - sx)
+            if dist < 48.0:
+                z += strength * (1.0 - dist / 48.0) ** 1.6
+        # Sharp crystalline angular jitter
+        z += rng.uniform(-7.5, 7.5)
+        return z
+
+    # Generate grid vertices (x, y, z), clamping top vertices to the jagged ridge
+    grid: list[list[tuple[float, float, float]]] = []
+    for r in range(rows + 1):
+        row_verts: list[tuple[float, float, float]] = []
+        for c in range(cols + 1):
+            bx = c * cell_w
+            by = r * cell_h
+            # Keep outer left/right border x fixed for seamless horizontal tiling
+            jx = 0.0 if (c == 0 or c == cols) else rng.uniform(-cell_w * 0.34, cell_w * 0.34)
+            jy = 0.0 if (r == 0 or r == rows) else rng.uniform(-cell_h * 0.34, cell_h * 0.34)
+            vx = max(0.0, min(float(tex_size), bx + jx))
+            vy = max(0.0, min(float(tex_size), by + jy))
+            vz = sample_elevation(vx, vy)
+            row_verts.append((vx, vy, vz))
+        grid.append(row_verts)
+
+    # 3. Single cohesive slate-gray color model driven by 3D facet normal lighting
+    # Light direction normalized: top-left-front
+    lx, ly, lz = -0.58, -0.52, 0.63
+    base_hue = (114, 120, 130)  # Single cool mineral gray
+
+    def shade_triangle(
+        p0: tuple[float, float, float],
+        p1: tuple[float, float, float],
+        p2: tuple[float, float, float],
+    ) -> None:
+        # Compute 3D cross-product normal
+        ux, uy, uz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+        vx, vy, vz = p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]
+        nx = uy * vz - uz * vy
+        ny = uz * vx - ux * vz
+        nz = ux * vy - uy * vx
+        if nz < 0:
+            nx, ny, nz = -nx, -ny, -nz
+        length = math.hypot(nx, ny, nz) or 1.0
+        nx, ny, nz = nx / length, ny / length, nz / length
+
+        # Diffuse + subtle rim/ambient term in cohesive monochrome slate
+        ndotl = nx * lx + ny * ly + nz * lz
+        # Map ndotl (-1..1) into subtle, realistic tonal range (0.62 .. 1.34)
+        lum = 0.96 + ndotl * 0.36
+        # Slight vertical atmospheric lift near upper spires
+        avg_y = (p0[1] + p1[1] + p2[1]) / 3.0
+        lum += (1.0 - avg_y / tex_size) * 0.08
+
+        col = (
+            max(48, min(195, int(base_hue[0] * lum))),
+            max(52, min(200, int(base_hue[1] * lum))),
+            max(58, min(210, int(base_hue[2] * lum))),
+        )
+        pts2d = [(int(round(p0[0])), int(round(p0[1]))),
+                 (int(round(p1[0])), int(round(p1[1]))),
+                 (int(round(p2[0])), int(round(p2[1])))]
+        pygame.draw.polygon(surf, (*col, 255), pts2d)
+
+        # Subtle blended facet seam (just slightly darker/lighter than the facet itself)
+        edge_shift = 12 if ndotl > 0.15 else -12
+        edge_col = (
+            max(40, min(210, col[0] + edge_shift)),
+            max(44, min(215, col[1] + edge_shift)),
+            max(50, min(225, col[2] + edge_shift)),
+        )
+        pygame.draw.polygon(surf, (*edge_col, 255), pts2d, 1)
+
+    # Triangulate every grid quad with alternating diagonals for natural crystal cleavage
+    for r in range(rows):
+        for c in range(cols):
+            v00 = grid[r][c]
+            v10 = grid[r][c + 1]
+            v01 = grid[r + 1][c]
+            v11 = grid[r + 1][c + 1]
+            if (r + c) % 2 == 0:
+                shade_triangle(v00, v10, v11)
+                shade_triangle(v00, v11, v01)
+            else:
+                shade_triangle(v00, v10, v01)
+                shade_triangle(v10, v11, v01)
+
+    # 4. Carve transparent sky above the jagged ridge silhouette (with crisp sunlit crest)
+    for x in range(tex_size):
+        ry = int(round(ridge_y_at(x)))
+        # Clear sky pixels above the ridge
+        for y in range(0, max(0, ry)):
+            surf.set_at((x, y), (0, 0, 0, 0))
+        # Subtle lit mineral rim right along the silhouette edge
+        for dy, boost in ((0, 24), (1, 12)):
+            yy = ry + dy
+            if 0 <= yy < tex_size:
+                pr, pg, pb, pa = surf.get_at((x, yy))
+                if pa > 0:
+                    surf.set_at(
+                        (x, yy),
+                        (min(220, pr + boost), min(225, pg + boost), min(235, pb + boost), 255),
+                    )
+
+    # 5. Subtle fine mineral grain so facets feel like real stone rather than flat vectors
+    for _ in range(1400):
+        x = rng.randrange(tex_size)
+        y = rng.randrange(tex_size)
+        pr, pg, pb, pa = surf.get_at((x, y))
+        if pa > 200:
+            d = rng.randint(-9, 9)
+            surf.set_at(
+                (x, y),
+                (
+                    max(42, min(215, pr + d)),
+                    max(46, min(220, pg + d)),
+                    max(52, min(230, pb + d)),
                     255,
-                ))
-
-            # crisp sun-lit rim along the crest
-            for off, boost in ((0, 26), (1, 12)):
-                yy = ry + off
-                if 0 <= yy < tex_size:
-                    px, pg, pb, _ = surf.get_at((x, yy))
-                    surf.set_at((x, yy), (
-                        min(255, px + boost),
-                        min(255, pg + boost - 2),
-                        min(255, pb + boost - 4),
-                        255,
-                    ))
-
-        # subtle grain so slopes don't look airbrushed
-        for _ in range(600):
-            x = tex_rng.randrange(tex_size)
-            y = tex_rng.randint(ridge[x] + 3, tex_size - 1)
-            v = tex_rng.randint(-8, 6)
-            px, pg, pb, _ = surf.get_at((x, y))
-            surf.set_at((x, y), (max(0, px + v), max(0, pg + v), max(0, pb + v), 255))
+                ),
+            )
 
     return surf
 
