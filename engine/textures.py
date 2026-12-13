@@ -471,6 +471,94 @@ def create_grass_flowers_texture(seed: int = 17):
     return surf
 
 
+def create_hills_texture():
+    """Rolling hills in opaque gray-brown with smooth value-noise shading and
+    lit crest rims. The area above the ridgelines is fully transparent, so the
+    sky and scenery behind the cell stay visible over the hills."""
+    tex_size = 256
+    surf = pygame.Surface((tex_size, tex_size), pygame.SRCALPHA)
+    tex_rng = random.Random(91)
+
+    def make_ridge(base_y, amp, rng):
+        """Smooth ridgeline from summed sines; whole frequencies wrap seamlessly."""
+        phase1, phase2, phase3 = (rng.uniform(0, math.tau) for _ in range(3))
+        k1, k2, k3 = rng.randint(2, 3), rng.randint(5, 7), rng.randint(11, 16)
+        ridge = []
+        for x in range(tex_size):
+            t = math.tau * x / tex_size
+            ridge.append(int(
+                base_y
+                + amp * 0.6 * math.sin(k1 * t + phase1)
+                + amp * 0.3 * math.sin(k2 * t + phase2)
+                + amp * 0.15 * math.sin(k3 * t + phase3)
+            ))
+        return ridge
+
+    def make_noise(rng, cells=6, strength=13.0):
+        """Seamless (horizontally wrapping) smooth value-noise sampler."""
+        grid = [[rng.uniform(-1, 1) for _ in range(cells + 1)] for _ in range(cells + 1)]
+        for row in grid:
+            row[cells] = row[0]  # wrap left/right edges
+
+        def sample(x, y):
+            fx, fy = x * cells / tex_size, y * cells / tex_size
+            x0, y0 = int(fx) % cells, min(int(fy), cells - 1)
+            tx, ty = fx - int(fx), fy - int(fy)
+            tx = tx * tx * (3 - 2 * tx)  # smoothstep for soft blobs
+            ty = ty * ty * (3 - 2 * ty)
+            top = grid[y0][x0] * (1 - tx) + grid[y0][x0 + 1] * tx
+            bot = grid[y0 + 1][x0] * (1 - tx) + grid[y0 + 1][x0 + 1] * tx
+            return (top * (1 - ty) + bot * ty) * strength
+
+        return sample
+
+    # (base_y, amplitude, color, relief) from farthest to nearest; higher
+    # base_y values than v1 push every ridgeline up the wall face.
+    layers = [
+        (96, 30, (152, 150, 158), 0.9),   # far ridge: hazy cool gray
+        (134, 38, (130, 115, 100), 1.0),  # mid ridge: gray-brown
+        (176, 44, (102, 90, 78), 1.15),   # near ridge: warm brown
+    ]
+
+    for base_y, amp, (r, g, b), relief in layers:
+        ridge = make_ridge(base_y, amp, tex_rng)
+        noise = make_noise(tex_rng, cells=6, strength=13.0 * relief)
+
+        for x, ry in enumerate(ridge):
+            for y in range(max(0, ry), tex_size):
+                depth = y - ry
+                shade = 16 - min(26, depth // 3)  # lit crest fading to shaded base
+                n = noise(x, y)
+                surf.set_at((x, y), (
+                    max(0, min(255, r + shade + n)),
+                    max(0, min(255, g + shade + n * 0.9)),
+                    max(0, min(255, b + shade + n * 0.7)),
+                    255,
+                ))
+
+            # crisp sun-lit rim along the crest
+            for off, boost in ((0, 26), (1, 12)):
+                yy = ry + off
+                if 0 <= yy < tex_size:
+                    px, pg, pb, _ = surf.get_at((x, yy))
+                    surf.set_at((x, yy), (
+                        min(255, px + boost),
+                        min(255, pg + boost - 2),
+                        min(255, pb + boost - 4),
+                        255,
+                    ))
+
+        # subtle grain so slopes don't look airbrushed
+        for _ in range(600):
+            x = tex_rng.randrange(tex_size)
+            y = tex_rng.randint(ridge[x] + 3, tex_size - 1)
+            v = tex_rng.randint(-8, 6)
+            px, pg, pb, _ = surf.get_at((x, y))
+            surf.set_at((x, y), (max(0, px + v), max(0, pg + v), max(0, pb + v), 255))
+
+    return surf
+
+
 # Named procedural wall textures (easy to expand with new generators/variants)
 WALL_TEXTURES: dict[str, pygame.Surface] = {
     "brick": create_running_bond_brick_texture(),
@@ -482,6 +570,7 @@ WALL_TEXTURES: dict[str, pygame.Surface] = {
     "shop_wall": create_shop_wall_texture(),
     "town_door": create_mossy_fieldstone_door_texture(),
     "town_gate": create_town_gate_texture(),
+    "hills": create_hills_texture(),
 }
 
 # Named procedural floor textures (single Surface or animated list[Surface])
@@ -502,6 +591,7 @@ LEGACY_WALL_TEXTURE_KEYS = {
     6: "shop_wall",
     7: "town_door",
     8: "town_gate",
+    9: "mountains",
 }
 
 LEGACY_FLOOR_TEXTURE_KEYS = {
