@@ -1,6 +1,6 @@
 """Pre-cached vertical wall strips keyed by named procedural wall textures."""
 
-from engine.textures.walls import WALL_TEXTURES
+from engine.textures.wall_textures import WALL_TEXTURES
 
 # Pre-cache 1px-wide vertical strips for every registered wall texture
 TEXTURE_STRIPS: dict[str, list] = {
