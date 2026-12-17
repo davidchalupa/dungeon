@@ -546,7 +546,10 @@ def render_game():
         screen.fill(FLOOR_COLOR, (0, horizon + 1, RENDER_WIDTH, RENDER_HEIGHT - horizon - 1))
 
     tex_res = 256
-    ray_cache = cast_rays(pos_x, pos_y, dir_x, dir_y, plane_x, plane_y, world_map, RENDER_WIDTH)
+    ray_cache = cast_rays(
+        pos_x, pos_y, dir_x, dir_y, plane_x, plane_y,
+        world_map, RENDER_WIDTH, world.wall_tex_grid,
+    )
 
     for x in range(RENDER_WIDTH):
         data = ray_cache[x]
