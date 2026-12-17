@@ -553,44 +553,50 @@ def render_game():
         if data["hit"] != 1:
             continue
 
-        perpWallDist = data["perpWallDist"]
-        side = data["side"]
-        wallX = data["wallX"]
         rayDirX = data["rayDirX"]
         rayDirY = data["rayDirY"]
 
-        lineHeight = (
-            max(1, int(RENDER_HEIGHT / perpWallDist))
-            if perpWallDist > 0
-            else RENDER_HEIGHT
-        )
-        drawStart = (RENDER_HEIGHT - lineHeight) // 2
-        drawEnd = drawStart + lineHeight - 1
+        # Far-to-near: opaque nearer walls overdraw what's behind them, while the
+        # transparent sky band above a nearer ridge lets taller walls behind it
+        # show through.
+        layers = data.get("hits") or [data]
+        for layer in reversed(layers):
+            perpWallDist = layer["perpWallDist"]
+            side = layer["side"]
+            wallX = layer["wallX"]
 
-        texX = int(wallX * tex_res)
-        if side == 0 and rayDirX < 0:
-            texX = tex_res - texX - 1
-        if side == 1 and rayDirY > 0:
-            texX = tex_res - texX - 1
+            lineHeight = (
+                max(1, int(RENDER_HEIGHT / perpWallDist))
+                if perpWallDist > 0
+                else RENDER_HEIGHT
+            )
+            drawStart = (RENDER_HEIGHT - lineHeight) // 2
+            drawEnd = drawStart + lineHeight - 1
 
-        map_x, map_y = _resolve_ray_cell(data, pos_x, pos_y)
-        wall_strips = renderer.get_wall_strips(
-            world.wall_tex_grid, map_x, map_y, world.active_texture_id
-        )
+            texX = int(wallX * tex_res)
+            if side == 0 and rayDirX < 0:
+                texX = tex_res - texX - 1
+            if side == 1 and rayDirY > 0:
+                texX = tex_res - texX - 1
 
-        try:
-            wall_strip = wall_strips[texX % len(wall_strips)]
-            scaled_strip = pygame.transform.scale(wall_strip, (1, lineHeight))
+            map_x, map_y = _resolve_ray_cell(layer, pos_x, pos_y)
+            wall_strips = renderer.get_wall_strips(
+                world.wall_tex_grid, map_x, map_y, world.active_texture_id
+            )
 
-            if side == 1:
-                darken = pygame.Surface((1, lineHeight))
-                darken.fill((30, 30, 30))
-                scaled_strip.blit(darken, (0, 0), special_flags=pygame.BLEND_SUB)
+            try:
+                wall_strip = wall_strips[texX % len(wall_strips)]
+                scaled_strip = pygame.transform.scale(wall_strip, (1, lineHeight))
 
-            screen.blit(scaled_strip, (x, drawStart))
-        except ValueError:
-            fallback_color = (130, 130, 140) if side == 0 else (100, 100, 110)
-            pygame.draw.line(screen, fallback_color, (x, drawStart), (x, drawEnd))
+                if side == 1:
+                    darken = pygame.Surface((1, lineHeight))
+                    darken.fill((30, 30, 30))
+                    scaled_strip.blit(darken, (0, 0), special_flags=pygame.BLEND_SUB)
+
+                screen.blit(scaled_strip, (x, drawStart))
+            except ValueError:
+                fallback_color = (130, 130, 140) if side == 0 else (100, 100, 110)
+                pygame.draw.line(screen, fallback_color, (x, drawStart), (x, drawEnd))
 
     renderables = (
         [("opp", o) for o in world.opponents if o["alive"]]
