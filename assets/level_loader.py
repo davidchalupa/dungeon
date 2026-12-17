@@ -7,12 +7,8 @@ import numpy as np
 from assets import cell_types
 from assets.cell_types import CellSpec, parse_legend
 from engine.floor_and_sky import build_floor_luts, surface_to_array
-from engine.textures import (
-    FLOOR_TEXTURES,
-    LEGACY_FLOOR_TEXTURE_KEYS,
-    LEGACY_WALL_TEXTURE_KEYS,
-    WALL_TEXTURES,
-)
+from engine.textures.walls import LEGACY_WALL_TEXTURE_KEYS, WALL_TEXTURES
+from engine.textures.floors import FLOOR_TEXTURES, LEGACY_FLOOR_TEXTURE_KEYS
 
 LEVELS_DIR = Path(__file__).resolve().parent / "levels"
 
