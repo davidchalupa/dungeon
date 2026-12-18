@@ -44,11 +44,27 @@
           "dir_y": -1.0
         }
       }
+    },
+    "C": {
+      "kind": "entrance",
+      "solid": false,
+      "floor_texture": "cobblestone_cavern",
+      "legacy_id": 0,
+      "action": {
+        "type": "warp",
+        "target_level_id": 3,
+        "spawn": {
+          "x": 1.5,
+          "y": 1.5,
+          "dir_x": 1.0,
+          "dir_y": 0.0
+        }
+      }
     }
   },
   "map": [
     "BBBBBBBBBBBBBBBB",
-    "B..............B",
+    "B.............CB",
     "B...MMM...MMM..B",
     "B...MdM...MdM..B",
     "B...M.M...M.M..B",
