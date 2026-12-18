@@ -3,6 +3,7 @@ import math
 import random
 import sys
 import pygame
+import time
 
 import numpy as np
 from engine.floor_and_sky import FloorCaster, make_sky, draw_sun
@@ -524,31 +525,85 @@ def _apply_dialog_message(current_msg, dialog_msg):
     return dialog_msg if dialog_msg else current_msg
 
 
-import math
-import time
-import pygame
-
-_PERF_LAST_LOG = 0.0
-_PERF_WINDOW = {
-    "frames": 0,
-    "total_ms": 0.0,
-    "cast_ms": 0.0,
-    "wall_ms": 0.0,
-    "sprite_ms": 0.0,
-    "ui_ms": 0.0,
-    "layers": 0,
-    "town_layers": 0,
-    "max_h": 0,
-    "max_layers_col": 0,
-}
+ENABLE_PERF_LOGGING = True
 _TOWN_KEYS = {"mossy_stone", "town_door", "town_gate"}
+
+
+@dataclass
+class PerfWindowState:
+    last_log: float = 0.0
+    frames: int = 0
+    total_ms: float = 0.0
+    cast_ms: float = 0.0
+    wall_ms: float = 0.0
+    sprite_ms: float = 0.0
+    ui_ms: float = 0.0
+    layers: int = 0
+    town_layers: int = 0
+    max_h: int = 0
+    max_layers_col: int = 0
+
+    def reset(self) -> None:
+        self.frames = 0
+        self.total_ms = 0.0
+        self.cast_ms = 0.0
+        self.wall_ms = 0.0
+        self.sprite_ms = 0.0
+        self.ui_ms = 0.0
+        self.layers = 0
+        self.town_layers = 0
+        self.max_h = 0
+        self.max_layers_col = 0
+
+    def record_and_maybe_log(
+        self,
+        *,
+        total_ms: float,
+        cast_ms: float,
+        wall_ms: float,
+        sprite_ms: float,
+        ui_ms: float,
+        frame_layers: int,
+        frame_town_layers: int,
+        frame_max_h: int,
+        frame_max_layers_col: int,
+        log_interval_s: float = 0.5,
+        spike_threshold_ms: float = 33.3,
+    ) -> None:
+        self.frames += 1
+        self.total_ms += total_ms
+        self.cast_ms += cast_ms
+        self.wall_ms += wall_ms
+        self.sprite_ms += sprite_ms
+        self.ui_ms += ui_ms
+        self.layers += frame_layers
+        self.town_layers += frame_town_layers
+        self.max_h = max(self.max_h, frame_max_h)
+        self.max_layers_col = max(self.max_layers_col, frame_max_layers_col)
+
+        now = time.monotonic()
+        spike = total_ms > spike_threshold_ms
+        if spike or (now - self.last_log) >= log_interval_s:
+            n = max(1, self.frames)
+            tag = "SPIKE" if spike else "AVG"
+            print(
+                f"[render_game {tag}] total={self.total_ms / n:.1f}ms "
+                f"(cast={self.cast_ms / n:.1f}, wall={self.wall_ms / n:.1f}, "
+                f"spr={self.sprite_ms / n:.1f}, ui={self.ui_ms / n:.1f}) "
+                f"layers={self.layers / n:.1f} town={self.town_layers / n:.1f} "
+                f"max_col={self.max_layers_col} max_h={self.max_h}"
+            )
+            self.last_log = now
+            self.reset()
+
+
+perf_state = PerfWindowState()
 
 
 def render_game():
     """Render 3D floor/walls, sprites, and all UI overlays onto display.game_surface."""
-    global _PERF_LAST_LOG
-
-    t0 = time.perf_counter()
+    perf_enabled = ENABLE_PERF_LOGGING
+    t0 = time.perf_counter() if perf_enabled else 0.0
 
     screen = display.screen
     game_surface = display.game_surface
@@ -579,19 +634,29 @@ def render_game():
         screen.fill(FLOOR_COLOR, (0, horizon + 1, RENDER_WIDTH, RENDER_HEIGHT - horizon - 1))
 
     tex_res = 256
-    t_cast0 = time.perf_counter()
+    t_cast0 = time.perf_counter() if perf_enabled else 0.0
     ray_cache = cast_rays(
         pos_x, pos_y, dir_x, dir_y, plane_x, plane_y,
         world_map, RENDER_WIDTH, world.wall_tex_grid,
     )
-    t_cast1 = time.perf_counter()
+    t_cast1 = time.perf_counter() if perf_enabled else 0.0
 
     frame_layers = 0
     frame_town_layers = 0
     frame_max_h = 0
     frame_max_layers_col = 0
 
-    t_wall0 = time.perf_counter()
+    town_strips = (
+        tuple(
+            s[0].get_parent()
+            for key in _TOWN_KEYS
+            if (s := renderer.TEXTURE_STRIPS.get(key)) and s[0].get_parent() is not None
+        )
+        if perf_enabled
+        else ()
+    )
+
+    t_wall0 = time.perf_counter() if perf_enabled else 0.0
     for x in range(RENDER_WIDTH):
         data = ray_cache[x]
         if data["hit"] != 1:
@@ -604,11 +669,10 @@ def render_game():
         # transparent sky band above a nearer ridge lets taller walls behind it
         # show through.
         layers = data.get("hits") or [data]
-        if len(layers) > frame_max_layers_col:
+        if perf_enabled and len(layers) > frame_max_layers_col:
             frame_max_layers_col = len(layers)
 
         for layer in reversed(layers):
-            frame_layers += 1
             perpWallDist = layer["perpWallDist"]
             side = layer["side"]
             wallX = layer["wallX"]
@@ -618,8 +682,10 @@ def render_game():
                 if perpWallDist > 0
                 else RENDER_HEIGHT
             )
-            if lineHeight > frame_max_h:
-                frame_max_h = lineHeight
+            if perf_enabled:
+                frame_layers += 1
+                if lineHeight > frame_max_h:
+                    frame_max_h = lineHeight
 
             drawStart = (RENDER_HEIGHT - lineHeight) // 2
             drawEnd = drawStart + lineHeight - 1
@@ -634,20 +700,16 @@ def render_game():
             wall_strips = renderer.get_wall_strips(
                 world.wall_tex_grid, map_x, map_y, world.active_texture_id
             )
-            town_strips = tuple(
-                s[0].get_parent()
-                for key in _TOWN_KEYS
-                if (s := renderer.TEXTURE_STRIPS.get(key)) and s[0].get_parent() is not None
-            )
-            if wall_strips and wall_strips[0].get_parent() in town_strips:
-                frame_town_layers += 1
-            elif (
+            if perf_enabled:
+                if wall_strips and wall_strips[0].get_parent() in town_strips:
+                    frame_town_layers += 1
+                elif (
                     world.wall_tex_grid
                     and 0 <= map_y < len(world.wall_tex_grid)
                     and 0 <= map_x < len(world.wall_tex_grid[map_y])
                     and world.wall_tex_grid[map_y][map_x] in _TOWN_KEYS
-            ):
-                frame_town_layers += 1
+                ):
+                    frame_town_layers += 1
 
             try:
                 wall_strip = wall_strips[texX % len(wall_strips)]
@@ -662,9 +724,9 @@ def render_game():
             except ValueError:
                 fallback_color = (130, 130, 140) if side == 0 else (100, 100, 110)
                 pygame.draw.line(screen, fallback_color, (x, drawStart), (x, drawEnd))
-    t_wall1 = time.perf_counter()
+    t_wall1 = time.perf_counter() if perf_enabled else 0.0
 
-    t_spr0 = time.perf_counter()
+    t_spr0 = time.perf_counter() if perf_enabled else 0.0
     renderables = (
         [("opp", o) for o in world.opponents if o["alive"]]
         + [("chest", c) for c in world.chests]
@@ -806,9 +868,9 @@ def render_game():
                     sprite_surf.subsurface((src_x, crop_y, span_w, surf_h)),
                     (span_start, drawStartY),
                 )
-    t_spr1 = time.perf_counter()
+    t_spr1 = time.perf_counter() if perf_enabled else 0.0
 
-    t_ui0 = time.perf_counter()
+    t_ui0 = time.perf_counter() if perf_enabled else 0.0
     if combat_state.attack_flash_timer > 0:
         combat_state.attack_flash_timer -= 1
 
@@ -1001,39 +1063,19 @@ def render_game():
         game_surface.blit(sub_lbl1, sub_lbl1.get_rect(center=(quit_box.centerx, quit_box.y + 55)))
         game_surface.blit(sub_lbl2, sub_lbl2.get_rect(center=(quit_box.centerx, quit_box.y + 90)))
 
-    t1 = time.perf_counter()
-    total_ms = (t1 - t0) * 1000.0
-    cast_ms = (t_cast1 - t_cast0) * 1000.0
-    wall_ms = (t_wall1 - t_wall0) * 1000.0
-    spr_ms = (t_spr1 - t_spr0) * 1000.0
-    ui_ms = (t1 - t_ui0) * 1000.0
-
-    _PERF_WINDOW["frames"] += 1
-    _PERF_WINDOW["total_ms"] += total_ms
-    _PERF_WINDOW["cast_ms"] += cast_ms
-    _PERF_WINDOW["wall_ms"] += wall_ms
-    _PERF_WINDOW["sprite_ms"] += spr_ms
-    _PERF_WINDOW["ui_ms"] += ui_ms
-    _PERF_WINDOW["layers"] += frame_layers
-    _PERF_WINDOW["town_layers"] += frame_town_layers
-    _PERF_WINDOW["max_h"] = max(_PERF_WINDOW["max_h"], frame_max_h)
-    _PERF_WINDOW["max_layers_col"] = max(_PERF_WINDOW["max_layers_col"], frame_max_layers_col)
-
-    now = time.monotonic()
-    spike = total_ms > 33.3
-    if spike or (now - _PERF_LAST_LOG) >= 0.5:
-        n = max(1, _PERF_WINDOW["frames"])
-        tag = "SPIKE" if spike else "AVG"
-        print(
-            f"[render_game {tag}] total={_PERF_WINDOW['total_ms']/n:.1f}ms "
-            f"(cast={_PERF_WINDOW['cast_ms']/n:.1f}, wall={_PERF_WINDOW['wall_ms']/n:.1f}, "
-            f"spr={_PERF_WINDOW['sprite_ms']/n:.1f}, ui={_PERF_WINDOW['ui_ms']/n:.1f}) "
-            f"layers={_PERF_WINDOW['layers']/n:.1f} town={_PERF_WINDOW['town_layers']/n:.1f} "
-            f"max_col={_PERF_WINDOW['max_layers_col']} max_h={_PERF_WINDOW['max_h']}"
+    if perf_enabled:
+        t1 = time.perf_counter()
+        perf_state.record_and_maybe_log(
+            total_ms=(t1 - t0) * 1000.0,
+            cast_ms=(t_cast1 - t_cast0) * 1000.0,
+            wall_ms=(t_wall1 - t_wall0) * 1000.0,
+            sprite_ms=(t_spr1 - t_spr0) * 1000.0,
+            ui_ms=(t1 - t_ui0) * 1000.0,
+            frame_layers=frame_layers,
+            frame_town_layers=frame_town_layers,
+            frame_max_h=frame_max_h,
+            frame_max_layers_col=frame_max_layers_col,
         )
-        _PERF_LAST_LOG = now
-        for k in _PERF_WINDOW:
-            _PERF_WINDOW[k] = 0
 
     return game_surface
 
