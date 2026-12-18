@@ -59,7 +59,7 @@ def compile_level(level_data: dict) -> dict:
     if not rows or not isinstance(rows[0], str):
         # Support legacy list[list[int]] if ever passed
         numeric_map = [list(r) for r in rows]
-        legend = parse_legend(level_data.get("legend"))
+        solid_grid = [[cell_types.is_wall(cell) for cell in r] for r in numeric_map]
         wall_tex_grid = [[None for _ in r] for r in numeric_map]
         floor_tex_grid = [[None for _ in r] for r in numeric_map]
         actions_by_cell = {}
@@ -76,6 +76,7 @@ def compile_level(level_data: dict) -> dict:
         )
 
         numeric_map: list[list[int]] = []
+        solid_grid: list[list[bool]] = []
         wall_tex_grid: list[list[str | None]] = []
         floor_tex_grid: list[list[str | None]] = []
         actions_by_cell: dict[tuple[int, int], dict] = {}
@@ -84,16 +85,24 @@ def compile_level(level_data: dict) -> dict:
 
         for y, row in enumerate(rows):
             num_row: list[int] = []
+            s_row: list[bool] = []
             w_row: list[str | None] = []
             f_row: list[str | None] = []
             for x, ch in enumerate(row):
                 spec = legend.get(ch)
                 if spec is None:
-                    raise ValueError(f"Unknown map character {ch!r} at ({x}, {y}) in level {level_data.get('name')}")
+                    raise ValueError(
+                        f"Unknown map character {ch!r} at ({x}, {y}) in level {level_data.get('name')}"
+                    )
 
-                num_row.append(spec.legacy_id if spec.legacy_id is not None else cell_types.CellType.EMPTY)
+                num_row.append(
+                    spec.legacy_id if spec.legacy_id is not None else cell_types.CellType.EMPTY
+                )
 
-                if spec.is_solid():
+                is_solid = spec.is_solid()
+                s_row.append(is_solid)
+
+                if is_solid:
                     w_key = resolve_wall_texture_key(spec.wall_texture, fallback=default_wall_key)
                 else:
                     w_key = None
@@ -113,6 +122,7 @@ def compile_level(level_data: dict) -> dict:
                     foliage_cells.append((x, y, spec))
 
             numeric_map.append(num_row)
+            solid_grid.append(s_row)
             wall_tex_grid.append(w_row)
             floor_tex_grid.append(f_row)
 
@@ -164,6 +174,7 @@ def compile_level(level_data: dict) -> dict:
             level_data.get("default_wall", level_data.get("texture_id", "mossy_stone"))
         ),
         "world_map": numeric_map,
+        "solid_grid": solid_grid,
         "wall_tex_grid": wall_tex_grid,
         "floor_tex_grid": floor_tex_grid,
         "actions_by_cell": actions_by_cell,
@@ -174,4 +185,5 @@ def compile_level(level_data: dict) -> dict:
         "init_pos": dict(level_data.get("init_pos", {"x": 1.5, "y": 1.5})),
         "opponents": list(level_data.get("opponents", [])),
         "chests": list(level_data.get("chests", [])),
+        "entrances": list(level_data.get("entrances", [])),
     }

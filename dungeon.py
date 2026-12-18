@@ -60,6 +60,7 @@ class WorldState:
     level_id: int = 1
     level_data: dict | None = None
     world_map: list | None = None
+    solid_grid: list[list[bool]] | None = None
     wall_tex_grid: list[list[str | None]] | None = None
     actions_by_cell: dict[tuple[int, int], dict] = field(default_factory=dict)
     step_actions_by_cell: dict[tuple[int, int], dict] = field(default_factory=dict)
@@ -72,6 +73,7 @@ class WorldState:
     plane_y: float = 0.4
     opponents: list = field(default_factory=list)
     chests: list = field(default_factory=list)
+    entrances: list = field(default_factory=list)
     floor_kind_lut: np.ndarray | None = None
     floor_luts: list = field(default_factory=list)
     last_step_cell: tuple[int, int] | None = None
@@ -208,7 +210,9 @@ def load_level(level_id, spawn: dict | None = None):
     world.level_id = level_id
     world.level_data = raw_level
     world.world_map = world_map
+    world.solid_grid = compiled["solid_grid"]
     world.wall_tex_grid = compiled["wall_tex_grid"]
+    world.entrances = compiled.get("entrances", [])
     world.actions_by_cell = compiled["actions_by_cell"]
     world.step_actions_by_cell = compiled["step_actions_by_cell"]
     world.active_texture_id = resolve_wall_texture_key(
