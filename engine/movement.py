@@ -46,7 +46,7 @@ def _grid_clear(x, y, radius=PLAYER_RADIUS):
         for gx in range(min_gx, max_gx + 1):
             if gx < 0 or gx >= cols:
                 return False
-            if row[gx] or combat.is_wall(gx, gy):
+            if row[gx] or combat.is_wall(gx, gy) or combat.is_water(gx, gy):
                 # Closest point on cell [gx, gx+1] x [gy, gy+1] to (x, y)
                 closest_x = min(max(x, float(gx)), float(gx + 1))
                 closest_y = min(max(y, float(gy)), float(gy + 1))
@@ -58,6 +58,7 @@ def _grid_clear(x, y, radius=PLAYER_RADIUS):
 def _can_stand(x, y):
     """Combined solid check: solid_grid + combat overrides + chests."""
     return _grid_clear(x, y, PLAYER_RADIUS) and _chests_clear(x, y)
+
 
 def handle_player_movement(posX, posY, dirX, dirY, planeX, planeY):
     """Handle player movement and rotation based on keyboard input."""
