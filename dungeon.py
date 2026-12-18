@@ -205,7 +205,10 @@ def load_level(level_id, spawn: dict | None = None):
     raw_level = RAW_LEVELS[level_id]
     compiled = compile_level(raw_level)
     world_map = compiled["world_map"]
+
     combat.WORLD_MAP = world_map
+    combat.SOLID_GRID = compiled["solid_grid"]
+    combat.FLOOR_TEX_GRID = compiled["floor_tex_grid"]
 
     world.level_id = level_id
     world.level_data = raw_level
@@ -238,6 +241,7 @@ def load_level(level_id, spawn: dict | None = None):
 
     world.opponents = _expand_opponents(compiled["opponents"])
     world.chests = _expand_chests(compiled["chests"])
+    movement.SOLID_GRID = world.solid_grid
     movement.CHEST_COLLIDERS = [(c["x"], c["y"]) for c in world.chests]
 
     combat_state.in_combat = False

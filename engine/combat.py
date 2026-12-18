@@ -5,8 +5,10 @@ import assets.cell_types
 from assets.party_members import party_members
 from assets import cell_types
 
-# Module-level map reference
+# Module-level map references (synced by load_level)
 WORLD_MAP = []
+SOLID_GRID: list[list[bool]] | None = None
+FLOOR_TEX_GRID: list[list[str | None]] | None = None
 turn_queue = []
 turn_index = 0
 
@@ -47,8 +49,17 @@ def calculate_damage(opponent, target):
     return raw_dmg
 
 
-def is_water(x, y, map_data=None):
+def is_water(x, y, map_data=None, floor_tex_grid=None):
+    active_floors = floor_tex_grid if floor_tex_grid is not None else FLOOR_TEX_GRID
+    if active_floors is not None:
+        h = len(active_floors)
+        if h == 0 or x < 0 or y < 0 or y >= h or x >= len(active_floors[y]):
+            return False
+        return active_floors[y][x] == "water"
+
     active_map = map_data if map_data is not None else WORLD_MAP
+    if not active_map:
+        return False
     map_height = len(active_map)
     map_width = len(active_map[0])
     if x < 0 or y < 0 or x >= map_width or y >= map_height:
@@ -56,8 +67,17 @@ def is_water(x, y, map_data=None):
     return active_map[y][x] == 2
 
 
-def is_wall(x, y, map_data=None):
+def is_wall(x, y, map_data=None, solid_grid=None):
+    active_solid = solid_grid if solid_grid is not None else SOLID_GRID
+    if active_solid is not None:
+        h = len(active_solid)
+        if h == 0 or x < 0 or y < 0 or y >= h or x >= len(active_solid[y]):
+            return True
+        return bool(active_solid[y][x])
+
     active_map = map_data if map_data is not None else WORLD_MAP
+    if not active_map:
+        return True
     map_height = len(active_map)
     map_width = len(active_map[0])
     if x < 0 or y < 0 or x >= map_width or y >= map_height:

@@ -13,6 +13,9 @@ PLAYER_RADIUS = 0.22
 CHEST_COLLIDERS = []
 CHEST_BLOCK_RADIUS = 0.75
 
+# Compiled boolean grid [y][x], synced from world.solid_grid at level load.
+SOLID_GRID: list[list[bool]] | None = None
+
 
 def _chests_clear(x, y):
     for cx, cy in CHEST_COLLIDERS:
@@ -21,10 +24,40 @@ def _chests_clear(x, y):
     return True
 
 
-def _can_stand(x, y):
-    """Combined solid check: walls (via combat) + chests."""
-    return combat.can_move_to(x, y, PLAYER_RADIUS) and _chests_clear(x, y)
+def _grid_clear(x, y, radius=PLAYER_RADIUS):
+    """Circle-vs-grid collision against SOLID_GRID (plus any combat wall overrides)."""
+    if SOLID_GRID is None:
+        return combat.can_move_to(x, y, radius)
 
+    rows = len(SOLID_GRID)
+    if rows == 0:
+        return False
+
+    min_gx = int(math.floor(x - radius))
+    max_gx = int(math.floor(x + radius))
+    min_gy = int(math.floor(y - radius))
+    max_gy = int(math.floor(y + radius))
+
+    for gy in range(min_gy, max_gy + 1):
+        if gy < 0 or gy >= rows:
+            return False
+        row = SOLID_GRID[gy]
+        cols = len(row)
+        for gx in range(min_gx, max_gx + 1):
+            if gx < 0 or gx >= cols:
+                return False
+            if row[gx] or combat.is_wall(gx, gy):
+                # Closest point on cell [gx, gx+1] x [gy, gy+1] to (x, y)
+                closest_x = min(max(x, float(gx)), float(gx + 1))
+                closest_y = min(max(y, float(gy)), float(gy + 1))
+                if math.hypot(x - closest_x, y - closest_y) < radius:
+                    return False
+    return True
+
+
+def _can_stand(x, y):
+    """Combined solid check: solid_grid + combat overrides + chests."""
+    return _grid_clear(x, y, PLAYER_RADIUS) and _chests_clear(x, y)
 
 def handle_player_movement(posX, posY, dirX, dirY, planeX, planeY):
     """Handle player movement and rotation based on keyboard input."""
@@ -57,5 +90,5 @@ def handle_player_movement(posX, posY, dirX, dirY, planeX, planeY):
         dirY = oldDirX * math.sin(-ROT_SPEED) + dirY * math.cos(-ROT_SPEED)
         oldPlaneX = planeX
         planeX = planeX * math.cos(-ROT_SPEED) - planeY * math.sin(-ROT_SPEED)
-        planeY = oldPlaneX * math.sin(-ROT_SPEED) + planeY * math.cos(ROT_SPEED)
+        planeY = oldPlaneX * math.sin(-ROT_SPEED) + planeY * math.cos(-ROT_SPEED)
     return posX, posY, dirX, dirY, planeX, planeY

@@ -24,7 +24,27 @@ def _structure_key(wall_tex_grid, map_x, map_y, cell_type):
     return f"cell{cell_type}"
 
 
-def cast_rays(posX, posY, dirX, dirY, planeX, planeY, WORLD_MAP, RENDER_WIDTH, wall_tex_grid=None):
+def _is_solid_cell(WORLD_MAP, solid_grid, map_x, map_y, cell_type):
+    """Single source of truth for solidity, preferring compiled solid_grid."""
+    if solid_grid is not None:
+        if 0 <= map_y < len(solid_grid) and 0 <= map_x < len(solid_grid[map_y]):
+            return bool(solid_grid[map_y][map_x])
+        return False
+    return cell_types.is_wall(cell_type)
+
+
+def cast_rays(
+    posX,
+    posY,
+    dirX,
+    dirY,
+    planeX,
+    planeY,
+    WORLD_MAP,
+    RENDER_WIDTH,
+    wall_tex_grid=None,
+    solid_grid=None,
+):
     """Perform raycasting, recording wall layers along each ray for
     back-to-front rendering, with structure-aware interior face culling.
 
@@ -44,11 +64,12 @@ def cast_rays(posX, posY, dirX, dirY, planeX, planeY, WORLD_MAP, RENDER_WIDTH, w
 
     The nearest hit is duplicated into the legacy top-level fields so
     existing callers (sprite occlusion, _resolve_ray_cell) keep working.
-    Pass wall_tex_grid so structures are told apart by texture.
+    Pass wall_tex_grid so structures are told apart by texture, and
+    solid_grid so raycasting doesn't depend on legacy CellType IDs.
     """
     ray_cache = []
-    map_w = len(WORLD_MAP[0])
     map_h = len(WORLD_MAP)
+    map_w = len(WORLD_MAP[0]) if map_h else 0
 
     for x in range(RENDER_WIDTH):
         cameraX = 2 * x / RENDER_WIDTH - 1
@@ -71,7 +92,15 @@ def cast_rays(posX, posY, dirX, dirY, planeX, planeY, WORLD_MAP, RENDER_WIDTH, w
         )
 
         hits = []
-        prev_is_wall = cell_types.is_wall(WORLD_MAP[mapY][mapX]) or combat.is_wall(mapX, mapY)
+        start_cell = (
+            WORLD_MAP[mapY][mapX]
+            if (0 <= mapY < map_h and 0 <= map_x_ok(mapX, map_w))
+            else 0
+        )
+        prev_is_wall = (
+            _is_solid_cell(WORLD_MAP, solid_grid, mapX, mapY, start_cell)
+            or combat.is_wall(mapX, mapY)
+        )
         prev_key = None
         side_by_structure = {}   # orientation of the last drawn face, per structure
         interior_run = 0         # stacked interior ridges since the last interface
@@ -93,7 +122,10 @@ def cast_rays(posX, posY, dirX, dirY, planeX, planeY, WORLD_MAP, RENDER_WIDTH, w
                 break
 
             cell_type = WORLD_MAP[mapY][mapX]
-            is_wall_cell = cell_types.is_wall(cell_type) or combat.is_wall(mapX, mapY)
+            is_wall_cell = (
+                _is_solid_cell(WORLD_MAP, solid_grid, mapX, mapY, cell_type)
+                or combat.is_wall(mapX, mapY)
+            )
 
             key = None
             if is_wall_cell:
@@ -179,3 +211,7 @@ def cast_rays(posX, posY, dirX, dirY, planeX, planeY, WORLD_MAP, RENDER_WIDTH, w
                 "hits": [],
             })
     return ray_cache
+
+
+def map_x_ok(map_x, map_w):
+    return 0 <= map_x < map_w
