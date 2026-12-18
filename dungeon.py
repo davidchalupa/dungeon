@@ -44,6 +44,11 @@ from engine.raycasting import cast_rays
 import engine.movement as movement
 
 
+_pending_quit = False      # True when ESC pressed and waiting for confirmation
+_confirm_quit_rect_yes = pygame.Rect(0, 0, 0, 0)
+_confirm_quit_rect_no = pygame.Rect(0, 0, 0, 0)
+
+
 # ==========================================
 # SCOPED STATE OBJECTS
 # ==========================================
@@ -525,6 +530,8 @@ def _apply_dialog_message(current_msg, dialog_msg):
 
 def render_game():
     """Render 3D floor/walls, sprites, and all UI overlays onto display.game_surface."""
+    global _pending_quit
+
     screen = display.screen
     game_surface = display.game_surface
     level_data = world.level_data
@@ -924,6 +931,27 @@ def render_game():
         )
         party_state.combat_message = _apply_dialog_message(party_state.combat_message, hall_msg)
 
+    if _pending_quit:
+        quit_box = pygame.Rect(VIRTUAL_WIDTH // 2 - 210, VIRTUAL_HEIGHT // 2 - 60, 420, 120)
+        pygame.draw.rect(game_surface, (15, 20, 35), quit_box)
+        pygame.draw.rect(game_surface, (220, 80, 80), quit_box, 3)
+
+        title_lbl = font_title.render("QUIT GAME?", True, (255, 150, 150))
+        sub_lbl1 = font_med.render(
+            "Are you sure you want to exit the game?",
+            True,
+            (240, 230, 230),
+        )
+        sub_lbl2 = font_med.render("[Y] Yes, Quit  |  [N / ESC] Cancel", True, (180, 150, 150))
+
+        game_surface.blit(title_lbl, title_lbl.get_rect(center=(quit_box.centerx, quit_box.y + 25)))
+        game_surface.blit(sub_lbl1, sub_lbl1.get_rect(center=(quit_box.centerx, quit_box.y + 55)))
+        game_surface.blit(sub_lbl2, sub_lbl2.get_rect(center=(quit_box.centerx, quit_box.y + 90)))
+
+        # Update button rects for mouse handling (in main loop or here)
+        _confirm_quit_rect_yes = pygame.Rect(quit_box.x + 185, quit_box.y + 74, 130, 26)
+        _confirm_quit_rect_no = pygame.Rect(quit_box.x + 335, quit_box.y + 74, 130, 26)
+
     return game_surface
 
 
@@ -940,6 +968,8 @@ def present_scaled_surface(target_window, source_surface):
 # INPUT & TURN PROGRESSION
 # ==========================================
 def handle_mouse_click(event):
+    global _pending_quit, _confirm_quit_rect_yes, _confirm_quit_rect_no
+
     if event.button != 1:
         return
 
@@ -965,6 +995,14 @@ def handle_mouse_click(event):
     elif ui_state.viewing_character is not None:
         ui_state.viewing_character = clicked_idx
         party_state.selected_hero_index = clicked_idx
+    elif _pending_quit:
+        if _confirm_quit_rect_yes.collidepoint(virtual_pos):
+            import sys
+            pygame.quit()
+            sys.exit(0)
+        elif _confirm_quit_rect_no.collidepoint(virtual_pos):
+            _pending_quit = False
+            party_state.combat_message = "Quit cancelled."
     elif (
         not combat_state.in_combat
         and ui_state.viewing_spell_book is None
@@ -982,6 +1020,8 @@ def handle_mouse_click(event):
 
 
 def handle_keydown(event, current_actor):
+    global _pending_quit
+
     current_opponent = combat_state.current_opponent
 
     if event.key == pygame.K_F11:
@@ -991,6 +1031,16 @@ def handle_keydown(event, current_actor):
         else:
             display.window = pygame.display.set_mode((INIT_WIDTH, INIT_HEIGHT), pygame.RESIZABLE)
         return True
+
+    if _pending_quit:
+        if event.key == pygame.K_y:
+            import sys
+            pygame.quit()
+            sys.exit(0)
+        elif event.key in (pygame.K_n, pygame.K_ESCAPE):
+            _pending_quit = False
+            party_state.combat_message = "Quit cancelled."
+        return True  # Don't process other keys while waiting for confirmation
 
     if ui_state.resting_confirmation:
         if event.key == pygame.K_y:
@@ -1143,7 +1193,9 @@ def handle_keydown(event, current_actor):
             if event.key in level_keys:
                 load_level(level_keys[event.key])
             elif event.key == pygame.K_ESCAPE:
-                return False
+                _pending_quit = True
+                party_state.combat_message = "Press [Y] to Quit or [N] to Cancel."
+                return True  # Don't quit yet, let the confirmation handle it
 
     return True
 
@@ -1196,6 +1248,7 @@ def can_explore():
         and not ui_state.shop_visible
         and not ui_state.training_hall_visible
         and not ui_state.loot_visible
+        and not _pending_quit
     )
 
 
