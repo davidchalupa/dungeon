@@ -14,10 +14,26 @@
       "solid": true,
       "wall_texture": "organic",
       "legacy_id": 1
+    },
+    "L": {
+      "kind": "door",
+      "solid": true,
+      "wall_texture": "organic_ladder",
+      "legacy_id": 10,
+      "action": {
+        "type": "warp",
+        "target_level_id": 1,
+        "spawn": {
+          "x": 8.5,
+          "y": 2.4,
+          "dir_x": 0.0,
+          "dir_y": -1.0
+        }
+      }
     }
   },
   "map": [
-    "####################",
+    "#L##################",
     "#..................#",
     "#.##..###...##.....#",
     "#.#..........#..##.#",
