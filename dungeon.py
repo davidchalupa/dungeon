@@ -19,6 +19,7 @@ from assets.party_members import party_members, initialize_hero_avatars
 from assets.spells import SPELLS
 import engine.combat as combat
 import engine.renderer as renderer
+from engine.performance_state import PerfWindowState, ENABLE_PERF_LOGGING, TOWN_KEYS
 from engine.procedural_sprites.goblin_ghost import get_cached_procedural_goblin_ghost
 from engine.procedural_sprites.spider import get_cached_procedural_cave_spider, SPIDER_ANIM_PHASES
 from engine.procedural_sprites.slime import get_cached_procedural_slime, SLIME_ANIM_PHASES
@@ -157,6 +158,7 @@ world = WorldState()
 combat_state = CombatState()
 party_state = PartyProgressState()
 ui_state = UIState()
+perf_state = PerfWindowState()
 
 
 # ==========================================
@@ -529,81 +531,6 @@ def _apply_dialog_message(current_msg, dialog_msg):
     return dialog_msg if dialog_msg else current_msg
 
 
-ENABLE_PERF_LOGGING = True
-_TOWN_KEYS = {"mossy_stone", "town_door", "town_gate"}
-
-
-@dataclass
-class PerfWindowState:
-    last_log: float = 0.0
-    frames: int = 0
-    total_ms: float = 0.0
-    cast_ms: float = 0.0
-    wall_ms: float = 0.0
-    sprite_ms: float = 0.0
-    ui_ms: float = 0.0
-    layers: int = 0
-    town_layers: int = 0
-    max_h: int = 0
-    max_layers_col: int = 0
-
-    def reset(self) -> None:
-        self.frames = 0
-        self.total_ms = 0.0
-        self.cast_ms = 0.0
-        self.wall_ms = 0.0
-        self.sprite_ms = 0.0
-        self.ui_ms = 0.0
-        self.layers = 0
-        self.town_layers = 0
-        self.max_h = 0
-        self.max_layers_col = 0
-
-    def record_and_maybe_log(
-        self,
-        *,
-        total_ms: float,
-        cast_ms: float,
-        wall_ms: float,
-        sprite_ms: float,
-        ui_ms: float,
-        frame_layers: int,
-        frame_town_layers: int,
-        frame_max_h: int,
-        frame_max_layers_col: int,
-        log_interval_s: float = 0.5,
-        spike_threshold_ms: float = 33.3,
-    ) -> None:
-        self.frames += 1
-        self.total_ms += total_ms
-        self.cast_ms += cast_ms
-        self.wall_ms += wall_ms
-        self.sprite_ms += sprite_ms
-        self.ui_ms += ui_ms
-        self.layers += frame_layers
-        self.town_layers += frame_town_layers
-        self.max_h = max(self.max_h, frame_max_h)
-        self.max_layers_col = max(self.max_layers_col, frame_max_layers_col)
-
-        now = time.monotonic()
-        spike = total_ms > spike_threshold_ms
-        if spike or (now - self.last_log) >= log_interval_s:
-            n = max(1, self.frames)
-            tag = "SPIKE" if spike else "AVG"
-            print(
-                f"[render_game {tag}] total={self.total_ms / n:.1f}ms "
-                f"(cast={self.cast_ms / n:.1f}, wall={self.wall_ms / n:.1f}, "
-                f"spr={self.sprite_ms / n:.1f}, ui={self.ui_ms / n:.1f}) "
-                f"layers={self.layers / n:.1f} town={self.town_layers / n:.1f} "
-                f"max_col={self.max_layers_col} max_h={self.max_h}"
-            )
-            self.last_log = now
-            self.reset()
-
-
-perf_state = PerfWindowState()
-
-
 def render_game():
     """Render 3D floor/walls, sprites, and all UI overlays onto display.game_surface."""
     perf_enabled = ENABLE_PERF_LOGGING
@@ -653,7 +580,7 @@ def render_game():
     town_strips = (
         tuple(
             s[0].get_parent()
-            for key in _TOWN_KEYS
+            for key in TOWN_KEYS
             if (s := renderer.TEXTURE_STRIPS.get(key)) and s[0].get_parent() is not None
         )
         if perf_enabled
@@ -708,10 +635,10 @@ def render_game():
                 if wall_strips and wall_strips[0].get_parent() in town_strips:
                     frame_town_layers += 1
                 elif (
-                    world.wall_tex_grid
-                    and 0 <= map_y < len(world.wall_tex_grid)
-                    and 0 <= map_x < len(world.wall_tex_grid[map_y])
-                    and world.wall_tex_grid[map_y][map_x] in _TOWN_KEYS
+                        world.wall_tex_grid
+                        and 0 <= map_y < len(world.wall_tex_grid)
+                        and 0 <= map_x < len(world.wall_tex_grid[map_y])
+                        and world.wall_tex_grid[map_y][map_x] in TOWN_KEYS
                 ):
                     frame_town_layers += 1
 
@@ -1333,25 +1260,19 @@ def step_enemy_turn():
         elif actor == current_opponent:
             living_heroes = [h for h in party_members if h["hp"] > 0]
             if living_heroes:
-                if combat.has_line_of_sight(
-                    world.pos_x, world.pos_y, current_opponent["x"], current_opponent["y"]
-                ):
+                if combat.has_line_of_sight(world.pos_x, world.pos_y, current_opponent["x"], current_opponent["y"]):
                     target = random.choice(living_heroes)
                     dmg = combat.calculate_damage(current_opponent, target)
                     target["hp"] = max(0, target["hp"] - dmg)
                     combat_state.attack_flash_timer = 20
-                    party_state.combat_message = (
-                        f"{current_opponent['name']} attacks {target['name']} for {dmg} damage!"
-                    )
+                    party_state.combat_message = f"{current_opponent['name']} attacks {target['name']} for {dmg} damage!"
 
                     if all(h["hp"] <= 0 for h in party_members):
                         party_state.combat_message = "Your party has fallen... Press ESC to quit."
                         current_opponent["alive"] = False
                         combat_state.in_combat = False
                 else:
-                    party_state.combat_message = (
-                        f"{current_opponent['name']} cannot reach you through the wall!"
-                    )
+                    party_state.combat_message = f"{current_opponent['name']} cannot reach you through the wall!"
             combat.turn_index += 1
     else:
         combat.start_combat_round(current_opponent)
@@ -1399,11 +1320,7 @@ def main():
             if hero.get("heal_flash", 0) > 0:
                 hero["heal_flash"] -= 1
 
-        if (
-            combat_state.in_combat
-            and combat.turn_queue
-            and combat.turn_index < len(combat.turn_queue)
-        ):
+        if combat_state.in_combat and combat.turn_queue and combat.turn_index < len(combat.turn_queue):
             current_actor = combat.turn_queue[combat.turn_index]
         else:
             current_actor = party_members[party_state.selected_hero_index]
@@ -1422,33 +1339,14 @@ def main():
         if can_explore():
             world.pos_x, world.pos_y, world.dir_x, world.dir_y, world.plane_x, world.plane_y = (
                 handle_player_movement(
-                    world.pos_x,
-                    world.pos_y,
-                    world.dir_x,
-                    world.dir_y,
-                    world.plane_x,
-                    world.plane_y,
+                    world.pos_x, world.pos_y, world.dir_x, world.dir_y, world.plane_x, world.plane_y,
                 )
             )
             _check_step_cell_action()
 
         if can_explore():
-            (
-                enc_in_combat,
-                enc_opp,
-                world.dir_x,
-                world.dir_y,
-                world.plane_x,
-                world.plane_y,
-                enc_msg,
-            ) = combat.check_enemy_encounters(
-                world.pos_x,
-                world.pos_y,
-                world.dir_x,
-                world.dir_y,
-                world.plane_x,
-                world.plane_y,
-                world.opponents,
+            enc_in_combat, enc_opp, world.dir_x, world.dir_y, world.plane_x, world.plane_y, enc_msg = combat.check_enemy_encounters(
+                world.pos_x, world.pos_y, world.dir_x, world.dir_y, world.plane_x, world.plane_y, world.opponents,
                 combat_state.in_combat,
             )
             if enc_in_combat and enc_opp:
