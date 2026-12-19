@@ -35,7 +35,6 @@ class CellSpec:
     prop: str | None = None  # e.g. "tree", "bush" for outdoor/foliage cells
     action: dict = field(default_factory=dict)       # triggered on interact ([SPACE])
     step_action: dict = field(default_factory=dict)  # triggered on stepping into cell
-    legacy_id: int | None = None
 
     def is_solid(self) -> bool:
         if self.solid is not None:
@@ -49,15 +48,15 @@ class CellSpec:
 def default_legend() -> dict[str, CellSpec]:
     """Fallback legend matching existing numeric level maps."""
     return {
-        ".": CellSpec(char=".", kind="floor", solid=False, floor_texture="cobblestone", legacy_id=CellType.EMPTY),
-        "0": CellSpec(char="0", kind="floor", solid=False, floor_texture="cobblestone", legacy_id=CellType.EMPTY),
-        "1": CellSpec(char="1", kind="wall", solid=True, wall_texture="brick", legacy_id=CellType.BRICK_WALL),
-        "2": CellSpec(char="2", kind="water", solid=False, floor_texture="water", legacy_id=CellType.WATER),
-        "3": CellSpec(char="3", kind="wall", solid=True, wall_texture="mossy_stone", legacy_id=CellType.STONE_WALL),
-        "4": CellSpec(char="4", kind="door", solid=True, wall_texture="shop_front", legacy_id=CellType.SHOP_DOOR),
-        "6": CellSpec(char="6", kind="wall", solid=True, wall_texture="shop_wall", legacy_id=CellType.SHOP_WALL),
-        "7": CellSpec(char="7", kind="door", solid=True, wall_texture="town_door", legacy_id=CellType.TOWN_DOOR),
-        "8": CellSpec(char="8", kind="door", solid=True, wall_texture="town_gate", legacy_id=CellType.TOWN_GATE),
+        ".": CellSpec(char=".", kind="floor", solid=False, floor_texture="cobblestone"),
+        "0": CellSpec(char="0", kind="floor", solid=False, floor_texture="cobblestone"),
+        "1": CellSpec(char="1", kind="wall", solid=True, wall_texture="brick"),
+        "2": CellSpec(char="2", kind="water", solid=False, floor_texture="water"),
+        "3": CellSpec(char="3", kind="wall", solid=True, wall_texture="mossy_stone"),
+        "4": CellSpec(char="4", kind="door", solid=True, wall_texture="shop_front"),
+        "6": CellSpec(char="6", kind="wall", solid=True, wall_texture="shop_wall"),
+        "7": CellSpec(char="7", kind="door", solid=True, wall_texture="town_door"),
+        "8": CellSpec(char="8", kind="door", solid=True, wall_texture="town_gate"),
     }
 
 
@@ -74,16 +73,6 @@ def parse_legend(raw_legend: dict | None) -> dict[str, CellSpec]:
             spec = {"kind": spec}
 
         kind = spec.get("kind", "floor")
-        legacy_id = spec.get("legacy_id")
-        if legacy_id is None:
-            if kind == "wall":
-                legacy_id = CellType.STONE_WALL
-            elif kind == "door":
-                legacy_id = CellType.TOWN_DOOR
-            elif kind == "water":
-                legacy_id = CellType.WATER
-            else:
-                legacy_id = CellType.EMPTY
 
         legend[ch] = CellSpec(
             char=ch,
@@ -94,7 +83,6 @@ def parse_legend(raw_legend: dict | None) -> dict[str, CellSpec]:
             prop=spec.get("prop"),
             action=dict(spec.get("action") or {}),
             step_action=dict(spec.get("step_action") or {}),
-            legacy_id=legacy_id,
         )
     return legend
 

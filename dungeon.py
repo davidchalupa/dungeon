@@ -65,6 +65,7 @@ class WorldState:
     wall_tex_grid: list[list[str | None]] | None = None
     actions_by_cell: dict[tuple[int, int], dict] = field(default_factory=dict)
     step_actions_by_cell: dict[tuple[int, int], dict] = field(default_factory=dict)
+    door_cells: set[tuple[int, int]] = field(default_factory=set)
     active_texture_id: int | str | None = None
     pos_x: float = 1.5
     pos_y: float = 1.5
@@ -220,6 +221,7 @@ def load_level(level_id, spawn: dict | None = None):
     world.entrances = compiled.get("entrances", [])
     world.actions_by_cell = compiled["actions_by_cell"]
     world.step_actions_by_cell = compiled["step_actions_by_cell"]
+    world.door_cells = compiled.get("door_cells", set())
     world.active_texture_id = resolve_wall_texture_key(
         raw_level.get("default_wall", raw_level.get("texture_id", compiled["default_wall"])),
         fallback=compiled["default_wall"],
@@ -448,7 +450,7 @@ def interact_with_door_ahead():
         cx = int(world.pos_x + world.dir_x * dist)
         cy = int(world.pos_y + world.dir_y * dist)
         if 0 <= cx < len(world_map[0]) and 0 <= cy < len(world_map):
-            if (cx, cy) in world.actions_by_cell or world_map[cy][cx] in (4, 7, 8):
+            if (cx, cy) in world.actions_by_cell or (cx, cy) in world.door_cells:
                 target_cell = (cx, cy)
                 break
 
@@ -1021,6 +1023,9 @@ def render_game():
             level_name=level_data["name"],
             floor_texture_id=level_data.get("floor_texture_id"),
             texture_id=level_data.get("texture_id"),
+            floor_tex_grid=(world.level_data or {}).get("floor_tex_grid"),
+            solid_grid=world.solid_grid,
+            door_cells=world.door_cells,
         )
     elif ui_state.viewing_spell_book is not None:
         draw_spell_book(game_surface, ui_state.viewing_spell_book)

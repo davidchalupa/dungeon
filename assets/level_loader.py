@@ -77,6 +77,7 @@ def compile_level(level_data: dict) -> dict:
         floor_tex_grid: list[list[str | None]] = []
         actions_by_cell: dict[tuple[int, int], dict] = {}
         step_actions_by_cell: dict[tuple[int, int], dict] = {}
+        door_cells: set[tuple[int, int]] = set()
         foliage_cells: list[tuple[int, int, CellSpec]] = []
 
         for y, row in enumerate(rows):
@@ -91,12 +92,11 @@ def compile_level(level_data: dict) -> dict:
                         f"Unknown map character {ch!r} at ({x}, {y}) in level {level_data.get('name')}"
                     )
 
-                num_row.append(
-                    spec.legacy_id if spec.legacy_id is not None else cell_types.CellType.EMPTY
-                )
-
                 is_solid = spec.is_solid()
+                num_row.append(1 if is_solid else 0)
                 s_row.append(is_solid)
+                if spec.kind == "door":
+                    door_cells.add((x, y))
 
                 if is_solid:
                     w_key = resolve_wall_texture_key(spec.wall_texture, fallback=default_wall_key)
@@ -174,6 +174,7 @@ def compile_level(level_data: dict) -> dict:
         "wall_tex_grid": wall_tex_grid,
         "floor_tex_grid": floor_tex_grid,
         "actions_by_cell": actions_by_cell,
+        "door_cells": door_cells,
         "step_actions_by_cell": step_actions_by_cell,
         "foliage_cells": foliage_cells,
         "floor_kind_lut": floor_kind_lut,

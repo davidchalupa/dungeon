@@ -13,6 +13,7 @@ def _resolve_floor_color(floor_texture_id, texture_id):
     return (150, 140, 130)  # stone keep / default floor
 
 
+# AFTER
 def draw_map(
     surface,
     world_map,
@@ -23,6 +24,8 @@ def draw_map(
     floor_texture_id=None,
     texture_id=1,
     floor_tex_grid=None,
+    solid_grid=None,
+    door_cells=None,
 ):
     font_med, font_large, font_title = initialize_fonts()
 
@@ -93,14 +96,19 @@ def draw_map(
 
             f_key = floor_row[c] if floor_row and c < len(floor_row) else None
 
-            if cell_type == 2 or f_key == "water":
+            is_solid_cell = (
+                bool(solid_grid[display_r][c])
+                if solid_grid and display_r < len(solid_grid) and c < len(solid_grid[display_r])
+                else False
+            )
+            is_door_cell = bool(door_cells and (c, display_r) in door_cells)
+
+            if f_key == "water" or (solid_grid is None and cell_type == 2):
                 color = (50, 130, 230)  # Water
-            elif cell_type in (1, 3, 6):
-                color = (90, 90, 110)  # Walls
-            elif cell_type in (4, 7):
+            elif is_door_cell or (solid_grid is None and cell_type in (4, 7)):
                 color = (150, 105, 60)  # Doorways
-            elif cell_type == 8:
-                color = (110, 110, 125)  # Town gate
+            elif is_solid_cell or (solid_grid is None and cell_type in (1, 3, 6, 8)):
+                color = (90, 90, 110)  # Walls
             elif f_key in ("grass", "grass_flowers"):
                 color = (60, 175, 80)  # Grass
             elif f_key == "cobblestone":
