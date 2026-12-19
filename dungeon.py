@@ -9,12 +9,9 @@ import numpy as np
 from engine.floor_and_sky import FloorCaster, make_sky, draw_sun
 
 from assets.level_loader import (
-    compile_level,
-    load_levels_from_dir,
-    resolve_wall_texture_key,
+    load_level, RAW_LEVELS
 )
-from assets.items import ITEMS, initialize_item_assets, get_item
-from assets.enemies import ENEMY_STATS
+from assets.items import initialize_item_assets, get_item
 from assets.party_members import party_members, initialize_hero_avatars
 from assets.spells import SPELLS
 import engine.combat as combat
@@ -43,7 +40,6 @@ from ui.loot import draw_loot_dialog, handle_loot_key
 from ui.training_hall import draw_training_hall_dialog, handle_training_hall_key
 from engine.movement import handle_player_movement
 from engine.raycasting import cast_rays
-import engine.movement as movement
 
 
 # ==========================================
@@ -149,8 +145,6 @@ initialize_item_assets()
 floor_caster = FloorCaster(RENDER_WIDTH, RENDER_HEIGHT)
 sky_surface = make_sky(RENDER_WIDTH, RENDER_HEIGHT // 2 + 1)
 
-RAW_LEVELS: dict[int, dict] = load_levels_from_dir()
-
 CEILING_COLOR = (40, 40, 50)
 FLOOR_COLOR = (60, 50, 40)
 
@@ -160,108 +154,7 @@ party_state = PartyProgressState()
 ui_state = UIState()
 perf_state = PerfWindowState()
 
-
-# ==========================================
-# LEVEL & GAMEPLAY HELPERS
-# ==========================================
-def _expand_opponents(opponent_list):
-    """Merges shorthand opponent data with global stats."""
-    expanded = []
-    for opp in opponent_list:
-        full_opp = dict(ENEMY_STATS[opp["type"]])
-        full_opp.update({k: v for k, v in opp.items() if k != "type"})
-        if "alive" not in full_opp:
-            full_opp["alive"] = True
-        expanded.append(full_opp)
-    return expanded
-
-
-def _expand_chests(chest_list):
-    """Fills chest shorthand with randomized gold and items at level load."""
-    expanded = []
-    for chest in chest_list:
-        pool = chest.get("item_pool") or list(ITEMS.keys())
-        count = min(chest.get("item_count", 3), len(pool))
-        expanded.append({
-            "x": chest["x"],
-            "y": chest["y"],
-            "gold": random.randint(*chest.get("gold_range", (0, 0))),
-            "items": [get_item(item_id) for item_id in random.sample(pool, count)],
-            "open": False,
-        })
-    return expanded
-
-
-def _apply_orientation(dir_x: float, dir_y: float):
-    """Sets normalized facing vector and perpendicular camera plane."""
-    length = math.hypot(dir_x, dir_y)
-    if length <= 1e-6:
-        dir_x, dir_y = -1.0, 0.0
-    else:
-        dir_x, dir_y = dir_x / length, dir_y / length
-
-    plane_scale = 0.4
-    world.dir_x = dir_x
-    world.dir_y = dir_y
-    world.plane_x = dir_y * plane_scale
-    world.plane_y = -dir_x * plane_scale
-
-
-def load_level(level_id, spawn: dict | None = None):
-    raw_level = RAW_LEVELS[level_id]
-    compiled = compile_level(raw_level)
-    world_map = compiled["world_map"]
-
-    combat.WORLD_MAP = world_map
-    combat.SOLID_GRID = compiled["solid_grid"]
-    combat.FLOOR_TEX_GRID = compiled["floor_tex_grid"]
-
-    world.level_id = level_id
-    world.level_data = raw_level
-    world.world_map = world_map
-    world.solid_grid = compiled["solid_grid"]
-    world.wall_tex_grid = compiled["wall_tex_grid"]
-    world.floor_tex_grid = compiled.get("floor_tex_grid")
-    world.entrances = compiled.get("entrances", [])
-    world.actions_by_cell = compiled["actions_by_cell"]
-    world.step_actions_by_cell = compiled["step_actions_by_cell"]
-    world.door_cells = compiled.get("door_cells", set())
-    world.active_texture_id = resolve_wall_texture_key(
-        raw_level.get("default_wall", raw_level.get("texture_id", compiled["default_wall"])),
-        fallback=compiled["default_wall"],
-    )
-
-    init_pos = compiled["init_pos"]
-    if spawn:
-        world.pos_x = float(spawn.get("x", init_pos["x"]))
-        world.pos_y = float(spawn.get("y", init_pos["y"]))
-        if "dir_x" in spawn or "dir_y" in spawn:
-            _apply_orientation(
-                float(spawn.get("dir_x", -1.0)),
-                float(spawn.get("dir_y", 0.0)),
-            )
-        else:
-            _apply_orientation(-1.0, 0.0)
-    else:
-        world.pos_x = float(init_pos["x"])
-        world.pos_y = float(init_pos["y"])
-        _apply_orientation(-1.0, 0.0)
-
-    world.opponents = _expand_opponents(compiled["opponents"])
-    world.chests = _expand_chests(compiled["chests"])
-    movement.SOLID_GRID = world.solid_grid
-    movement.CHEST_COLLIDERS = [(c["x"], c["y"]) for c in world.chests]
-
-    combat_state.in_combat = False
-    combat_state.current_opponent = None
-    party_state.combat_message = "Exploring the dungeon... Press [R] to Rest."
-
-    world.floor_kind_lut = compiled["floor_kind_lut"]
-    world.floor_luts = compiled["floor_luts"]
-    world.last_step_cell = (int(world.pos_x), int(world.pos_y))
-
-
-load_level(world.level_id)
+load_level(world, combat_state, party_state, world.level_id)
 
 
 def _execute_cell_action(action: dict) -> bool:
@@ -292,7 +185,7 @@ def _execute_cell_action(action: dict) -> bool:
 
         if target_id in RAW_LEVELS:
             spawn = action.get("spawn")
-            load_level(target_id, spawn=spawn)
+            load_level(world, combat_state, party_state, target_id, spawn=spawn)
             level_name = (world.level_data or {}).get("name", f"Level {target_id}")
             party_state.combat_message = f"Entered {level_name}."
             return True
@@ -1238,7 +1131,7 @@ def handle_keydown(event, current_actor):
                 pygame.K_F7: 7,
             }
             if event.key in level_keys:
-                load_level(level_keys[event.key])
+                load_level(world, combat_state, party_state, level_keys[event.key])
             elif event.key == pygame.K_ESCAPE:
                 ui_state.pending_quit = True
                 party_state.combat_message = "Press [Y] to Quit or [N] to Cancel."
