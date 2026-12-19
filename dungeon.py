@@ -63,6 +63,7 @@ class WorldState:
     world_map: list | None = None
     solid_grid: list[list[bool]] | None = None
     wall_tex_grid: list[list[str | None]] | None = None
+    floor_tex_grid: list[list[str | None]] | None = None
     actions_by_cell: dict[tuple[int, int], dict] = field(default_factory=dict)
     step_actions_by_cell: dict[tuple[int, int], dict] = field(default_factory=dict)
     door_cells: set[tuple[int, int]] = field(default_factory=set)
@@ -218,6 +219,7 @@ def load_level(level_id, spawn: dict | None = None):
     world.world_map = world_map
     world.solid_grid = compiled["solid_grid"]
     world.wall_tex_grid = compiled["wall_tex_grid"]
+    world.floor_tex_grid = compiled.get("floor_tex_grid")
     world.entrances = compiled.get("entrances", [])
     world.actions_by_cell = compiled["actions_by_cell"]
     world.step_actions_by_cell = compiled["step_actions_by_cell"]
@@ -1023,7 +1025,7 @@ def render_game():
             level_name=level_data["name"],
             floor_texture_id=level_data.get("floor_texture_id"),
             texture_id=level_data.get("texture_id"),
-            floor_tex_grid=(world.level_data or {}).get("floor_tex_grid"),
+            floor_tex_grid=world.floor_tex_grid,
             solid_grid=world.solid_grid,
             door_cells=world.door_cells,
         )

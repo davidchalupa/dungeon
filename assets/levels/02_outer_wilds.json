@@ -8,38 +8,32 @@
     ".": {
       "kind": "floor",
       "solid": false,
-      "floor_texture": "grass",
-      "legacy_id": 0
+      "floor_texture": "grass"
     },
     "f": {
       "kind": "floor",
       "solid": false,
-      "floor_texture": "grass_flowers",
-      "legacy_id": 0
+      "floor_texture": "grass_flowers"
     },
     "#": {
       "kind": "wall",
       "solid": true,
-      "wall_texture": "mossy_stone",
-      "legacy_id": 3
+      "wall_texture": "mossy_stone"
     },
     "^": {
       "kind": "wall",
       "solid": true,
-      "wall_texture": "hills",
-      "legacy_id": 3
+      "wall_texture": "hills"
     },
     "~": {
       "kind": "water",
       "solid": false,
-      "floor_texture": "water",
-      "legacy_id": 2
+      "floor_texture": "water"
     },
     "A": {
       "kind": "door",
       "solid": true,
       "wall_texture": "town_gate",
-      "legacy_id": 8,
       "action": {
         "type": "warp",
         "target_level_id": 1,

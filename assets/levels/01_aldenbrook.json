@@ -8,8 +8,7 @@
     ".": {
       "kind": "floor",
       "solid": false,
-      "floor_texture": "cobblestone",
-      "legacy_id": 0
+      "floor_texture": "cobblestone"
     },
     "B": {
       "kind": "wall",
@@ -20,20 +19,17 @@
     "M": {
       "kind": "wall",
       "solid": true,
-      "wall_texture": "mossy_stone",
-      "legacy_id": 3
+      "wall_texture": "mossy_stone"
     },
     "d": {
       "kind": "door",
       "solid": true,
-      "wall_texture": "town_door",
-      "legacy_id": 7
+      "wall_texture": "town_door"
     },
     "G": {
       "kind": "door",
       "solid": true,
       "wall_texture": "town_gate",
-      "legacy_id": 8,
       "action": {
         "type": "warp",
         "target_level_id": 2,
@@ -49,7 +45,6 @@
       "kind": "entrance",
       "solid": false,
       "floor_texture": "cobblestone_cavern",
-      "legacy_id": 0,
       "action": {
         "type": "warp",
         "target_level_id": 3,

@@ -6,14 +6,12 @@
   "legend": {
     ".": {
       "kind": "floor",
-      "solid": false,
-      "legacy_id": 0
+      "solid": false
     },
     "#": {
       "kind": "wall",
       "solid": true,
-      "wall_texture": "brick",
-      "legacy_id": 1
+      "wall_texture": "brick"
     }
   },
   "map": [
