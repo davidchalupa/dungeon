@@ -13,10 +13,3 @@ FLOOR_TEXTURES: dict[str, pygame.Surface | list[pygame.Surface]] = {
     "cobblestone": create_cobblestone_texture(),
     "cobblestone_cavern": create_cobblestone_cavern_pit_texture(),
 }
-
-LEGACY_FLOOR_TEXTURE_KEYS = {
-    1: "grass",
-    2: "water",
-    3: "cobblestone",
-    4: "cobblestone_cavern",
-}

@@ -7,8 +7,8 @@ import numpy as np
 from assets import cell_types
 from assets.cell_types import CellSpec, parse_legend
 from engine.floor_and_sky import build_floor_luts, surface_to_array
-from engine.textures.wall_textures import LEGACY_WALL_TEXTURE_KEYS, WALL_TEXTURES
-from engine.textures.floor_textures import FLOOR_TEXTURES, LEGACY_FLOOR_TEXTURE_KEYS
+from engine.textures.wall_textures import WALL_TEXTURES
+from engine.textures.floor_textures import FLOOR_TEXTURES
 
 LEVELS_DIR = Path(__file__).resolve().parent / "levels"
 
@@ -23,18 +23,14 @@ FLOOR_ARRAYS: dict[str, list[np.ndarray]] = {
 }
 
 
-def resolve_wall_texture_key(raw_key: str | int | None, fallback: str = "mossy_stone") -> str:
-    if isinstance(raw_key, int):
-        return LEGACY_WALL_TEXTURE_KEYS.get(raw_key, fallback)
-    if isinstance(raw_key, str) and raw_key in WALL_TEXTURES:
+# Simplify resolve functions to just validate strings
+def resolve_wall_texture_key(raw_key: str | None, fallback: str = "mossy_stone") -> str:
+    if isinstance(raw_key, str):
         return raw_key
     return fallback
 
-
-def resolve_floor_texture_key(raw_key: str | int | None, fallback: str | None = None) -> str | None:
-    if isinstance(raw_key, int):
-        return LEGACY_FLOOR_TEXTURE_KEYS.get(raw_key, fallback)
-    if isinstance(raw_key, str) and raw_key in FLOOR_TEXTURES:
+def resolve_floor_texture_key(raw_key: str | None, fallback: str | None = None) -> str | None:
+    if isinstance(raw_key, str):
         return raw_key
     return fallback
 

@@ -22,17 +22,3 @@ WALL_TEXTURES: dict[str, pygame.Surface] = {
     "hills": create_hills_texture(),
     "organic_ladder": create_organic_ladder_texture(),
 }
-
-# Backward-compatible numeric aliases so existing callers don't break immediately
-LEGACY_WALL_TEXTURE_KEYS = {
-    1: "brick",
-    2: "organic",
-    3: "mossy_stone",
-    4: "shop_front",
-    5: "brick_alt",
-    6: "shop_wall",
-    7: "town_door",
-    8: "town_gate",
-    9: "mountains",
-    10: "organic_ladder",
-}
