@@ -2,6 +2,36 @@
 
 from engine.textures.wall_textures import WALL_TEXTURES
 
+import math
+import pygame
+import time
+
+from engine.floor_and_sky import draw_sun
+
+from assets.party_members import party_members
+import engine.combat as combat
+from engine.performance_state import ENABLE_PERF_LOGGING, TOWN_KEYS
+from engine.procedural_sprites.goblin_ghost import get_cached_procedural_goblin_ghost
+from engine.procedural_sprites.spider import get_cached_procedural_cave_spider, SPIDER_ANIM_PHASES
+from engine.procedural_sprites.slime import get_cached_procedural_slime, SLIME_ANIM_PHASES
+from engine.procedural_sprites.chest import get_cached_chest_sprite
+from engine.procedural_sprites.goblin import get_cached_goblin_sprite, GOBLIN_ANIM_FRAMES
+from ui.hud import (
+    draw_party_ui,
+    draw_character_subscreen,
+    draw_spell_book,
+)
+from ui.common import (
+    VIRTUAL_HEIGHT,
+    VIRTUAL_WIDTH
+)
+from ui.map import draw_map
+from ui.shop import draw_shop_dialog
+from ui.loot import draw_loot_dialog
+from ui.training_hall import draw_training_hall_dialog
+from engine.raycasting import cast_rays
+
+
 # Pre-cache 1px-wide vertical strips for every registered wall texture
 TEXTURE_STRIPS: dict[str, list] = {
     tex_key: [tex.subsurface((x, 0, 1, tex.get_height())) for x in range(tex.get_width())]
@@ -22,3 +52,528 @@ def get_wall_strips(
         if candidate in TEXTURE_STRIPS:
             tex_key = candidate
     return TEXTURE_STRIPS.get(tex_key) or next(iter(TEXTURE_STRIPS.values()))
+
+
+# ==========================================
+# GAME RENDERING
+# ==========================================
+
+RENDER_WIDTH, RENDER_HEIGHT = 840, 546
+
+CEILING_COLOR = (40, 40, 50)
+FLOOR_COLOR = (60, 50, 40)
+
+
+def _resolve_ray_cell(data, pos_x: float, pos_y: float) -> tuple[int, int]:
+    """Returns integer (map_x, map_y) for a ray hit, falling back to hit-point projection."""
+    if "mapX" in data and "mapY" in data:
+        return int(data["mapX"]), int(data["mapY"])
+
+    perp_dist = max(0.0, float(data.get("perpWallDist", 0.0)))
+    ray_dx = float(data.get("rayDirX", 0.0))
+    ray_dy = float(data.get("rayDirY", 0.0))
+    side = int(data.get("side", 0))
+
+    hit_x = pos_x + ray_dx * perp_dist
+    hit_y = pos_y + ray_dy * perp_dist
+    if side == 0:
+        hit_x += 1e-4 if ray_dx >= 0 else -1e-4
+    else:
+        hit_y += 1e-4 if ray_dy >= 0 else -1e-4
+
+    return int(hit_x), int(hit_y)
+
+
+def apply_dialog_message(current_msg, dialog_msg):
+    return dialog_msg if dialog_msg else current_msg
+
+
+def render_game(display,
+                world,
+                combat_state,
+                ui_state,
+                party_state,
+                perf_state,
+                floor_caster,
+                sky_surface,
+                font_med, font_large, font_title):
+    """Render 3D floor/walls, sprites, and all UI overlays onto display.game_surface."""
+    perf_enabled = ENABLE_PERF_LOGGING
+    t0 = time.perf_counter() if perf_enabled else 0.0
+
+    screen = display.screen
+    game_surface = display.game_surface
+    level_data = world.level_data
+    world_map = world.world_map
+    pos_x, pos_y = world.pos_x, world.pos_y
+    dir_x, dir_y = world.dir_x, world.dir_y
+    plane_x, plane_y = world.plane_x, world.plane_y
+    current_opponent = combat_state.current_opponent
+
+    horizon = RENDER_HEIGHT // 2
+
+    if level_data.get("sky"):
+        screen.blit(sky_surface, (0, 0))
+        draw_sun(screen, dir_x, dir_y, plane_x, plane_y)
+    else:
+        screen.fill(CEILING_COLOR, (0, 0, RENDER_WIDTH, horizon + 1))
+
+    if world.floor_luts:
+        lut = world.floor_luts[(pygame.time.get_ticks() // 250) % len(world.floor_luts)]
+        floor_caster.draw(pos_x, pos_y, dir_x, dir_y, plane_x, plane_y, world.floor_kind_lut, lut)
+        scaled = pygame.transform.scale(
+            floor_caster.band,
+            (RENDER_WIDTH, RENDER_HEIGHT - horizon - 1),
+        )
+        screen.blit(scaled, (0, horizon + 1))
+    else:
+        screen.fill(FLOOR_COLOR, (0, horizon + 1, RENDER_WIDTH, RENDER_HEIGHT - horizon - 1))
+
+    tex_res = 256
+    t_cast0 = time.perf_counter() if perf_enabled else 0.0
+    ray_cache = cast_rays(
+        pos_x, pos_y, dir_x, dir_y, plane_x, plane_y,
+        world_map, RENDER_WIDTH, world.wall_tex_grid,
+    )
+    t_cast1 = time.perf_counter() if perf_enabled else 0.0
+
+    frame_layers = 0
+    frame_town_layers = 0
+    frame_max_h = 0
+    frame_max_layers_col = 0
+
+    town_strips = (
+        tuple(
+            s[0].get_parent()
+            for key in TOWN_KEYS
+            if (s := TEXTURE_STRIPS.get(key)) and s[0].get_parent() is not None
+        )
+        if perf_enabled
+        else ()
+    )
+
+    t_wall0 = time.perf_counter() if perf_enabled else 0.0
+    for x in range(RENDER_WIDTH):
+        data = ray_cache[x]
+        if data["hit"] != 1:
+            continue
+
+        rayDirX = data["rayDirX"]
+        rayDirY = data["rayDirY"]
+
+        # Far-to-near: opaque nearer walls overdraw what's behind them, while the
+        # transparent sky band above a nearer ridge lets taller walls behind it
+        # show through.
+        layers = data.get("hits") or [data]
+        if perf_enabled and len(layers) > frame_max_layers_col:
+            frame_max_layers_col = len(layers)
+
+        for layer in reversed(layers):
+            perpWallDist = layer["perpWallDist"]
+            side = layer["side"]
+            wallX = layer["wallX"]
+
+            lineHeight = (
+                max(1, int(RENDER_HEIGHT / perpWallDist))
+                if perpWallDist > 0
+                else RENDER_HEIGHT
+            )
+            if perf_enabled:
+                frame_layers += 1
+                if lineHeight > frame_max_h:
+                    frame_max_h = lineHeight
+
+            drawStart = (RENDER_HEIGHT - lineHeight) // 2
+            drawEnd = drawStart + lineHeight - 1
+
+            texX = int(wallX * tex_res)
+            if side == 0 and rayDirX < 0:
+                texX = tex_res - texX - 1
+            if side == 1 and rayDirY > 0:
+                texX = tex_res - texX - 1
+
+            map_x, map_y = _resolve_ray_cell(layer, pos_x, pos_y)
+            wall_strips = get_wall_strips(
+                world.wall_tex_grid, map_x, map_y, world.active_texture_id
+            )
+            if perf_enabled:
+                if wall_strips and wall_strips[0].get_parent() in town_strips:
+                    frame_town_layers += 1
+                elif (
+                        world.wall_tex_grid
+                        and 0 <= map_y < len(world.wall_tex_grid)
+                        and 0 <= map_x < len(world.wall_tex_grid[map_y])
+                        and world.wall_tex_grid[map_y][map_x] in TOWN_KEYS
+                ):
+                    frame_town_layers += 1
+
+            try:
+                wall_strip = wall_strips[texX % len(wall_strips)]
+                scaled_strip = pygame.transform.scale(wall_strip, (1, lineHeight))
+
+                if side == 1:
+                    darken = pygame.Surface((1, lineHeight))
+                    darken.fill((30, 30, 30))
+                    scaled_strip.blit(darken, (0, 0), special_flags=pygame.BLEND_SUB)
+
+                screen.blit(scaled_strip, (x, drawStart))
+            except ValueError:
+                fallback_color = (130, 130, 140) if side == 0 else (100, 100, 110)
+                pygame.draw.line(screen, fallback_color, (x, drawStart), (x, drawEnd))
+    t_wall1 = time.perf_counter() if perf_enabled else 0.0
+
+    t_spr0 = time.perf_counter() if perf_enabled else 0.0
+    renderables = (
+        [("opp", o) for o in world.opponents if o["alive"]]
+        + [("chest", c) for c in world.chests]
+    )
+    renderables.sort(key=lambda e: math.hypot(e[1]["x"] - pos_x, e[1]["y"] - pos_y), reverse=True)
+
+    for ent_kind, ent in renderables:
+        spriteX = ent["x"] - pos_x
+        spriteY = ent["y"] - pos_y
+
+        invDet = 1.0 / (plane_x * dir_y - dir_x * plane_y)
+        transformX = invDet * (dir_y * spriteX - dir_x * spriteY)
+        transformY = invDet * (-plane_y * spriteX + plane_x * spriteY)
+
+        if transformY > 0.2:
+            screenX = int((RENDER_WIDTH / 2) * (1.0 + transformX / transformY))
+
+            sprite_kind = ent.get("sprite") if ent_kind == "opp" else None
+            is_chest = ent_kind == "chest"
+            is_spider = sprite_kind == "spider"
+            is_slime = sprite_kind == "slime"
+            is_goblin = sprite_kind == "goblin"
+
+            if is_chest:
+                sprite_scale = 0.5
+            elif is_spider:
+                sprite_scale = 0.55
+            elif is_slime:
+                sprite_scale = 0.65
+            elif is_goblin:
+                sprite_scale = 1.05
+            else:
+                sprite_scale = 1.35
+
+            spriteHeight = max(10, abs(int(RENDER_HEIGHT / transformY * sprite_scale)))
+            spriteWidth = max(10, abs(int(RENDER_HEIGHT / transformY * sprite_scale)))
+
+            if is_chest:
+                base_shift = int(spriteHeight * 0.58)
+                distance_boost = int(max(0, 80 - spriteHeight) * 0.25) if spriteHeight < 80 else 0
+                vertical_shift = base_shift + distance_boost
+            elif is_spider:
+                base_shift = int(spriteHeight * 0.42)
+                distance_boost = int(max(0, 80 - spriteHeight) * 0.35) if spriteHeight < 80 else 0
+                vertical_shift = base_shift + distance_boost
+            elif is_slime:
+                base_shift = int(spriteHeight * 0.38)
+                distance_boost = int(max(0, 80 - spriteHeight) * 0.30) if spriteHeight < 80 else 0
+                vertical_shift = base_shift + distance_boost
+            elif is_goblin:
+                base_shift = int(spriteHeight * 0.14)
+                distance_boost = int(max(0, 80 - spriteHeight) * 0.15) if spriteHeight < 80 else 0
+                vertical_shift = base_shift + distance_boost
+            else:
+                vertical_shift = 0
+
+            # Unclamped full sprite bounds (used for exact UV/subsurface alignment when clipped)
+            full_left = screenX - spriteWidth // 2
+            full_top = (RENDER_HEIGHT - spriteHeight) // 2 + vertical_shift
+
+            drawStartY = max(0, full_top)
+            drawEndY = min(RENDER_HEIGHT, full_top + spriteHeight)
+            drawStartX = max(0, full_left)
+            drawEndX = min(RENDER_WIDTH, full_left + spriteWidth)
+
+            if drawEndX <= drawStartX or drawEndY <= drawStartY:
+                continue
+
+            surf_w = drawEndX - drawStartX
+            surf_h = drawEndY - drawStartY
+            crop_x = drawStartX - full_left
+            crop_y = drawStartY - full_top
+
+            is_current = ent_kind == "opp" and combat_state.in_combat and current_opponent == ent
+            flashing = is_current and (
+                combat_state.attack_flash_timer > 0 or combat_state.spell_effect_timer > 0
+            )
+
+            if is_chest:
+                sprite_surf = get_cached_chest_sprite(spriteWidth, spriteHeight, ent["open"])
+            elif is_spider:
+                anim_phase = (pygame.time.get_ticks() // 40) % SPIDER_ANIM_PHASES
+                spider_color = (180, 50, 40) if flashing else (45, 42, 40)
+                sprite_surf = get_cached_procedural_cave_spider(
+                    spriteWidth, spriteHeight, spider_color, anim_phase
+                )
+            elif is_slime:
+                anim_phase = (pygame.time.get_ticks() // 120) % SLIME_ANIM_PHASES
+                slime_color = (230, 80, 180) if flashing else (50, 210, 100)
+                sprite_surf = get_cached_procedural_slime(
+                    spriteWidth, spriteHeight, slime_color, anim_phase
+                )
+            elif is_goblin:
+                goblin_state = ent.get("ai_state") or (
+                    "attack" if is_current and combat_state.attack_flash_timer > 0 else "walk"
+                )
+                step_ms = 140 if goblin_state in ("walk", "windup", "attack") else 240
+                anim_frame = (pygame.time.get_ticks() // step_ms + int(ent.get("x", 0) * 10)) % GOBLIN_ANIM_FRAMES
+                skin_rgb = (215, 75, 65) if flashing else ent.get("skin_rgb", (86, 146, 62))
+                tunic_rgb = (160, 55, 50) if flashing else ent.get("tunic_rgb", (118, 66, 44))
+                facing = -1 if transformX < -0.15 else 1
+                sprite_surf = get_cached_goblin_sprite(
+                    width=spriteWidth,
+                    height=spriteHeight,
+                    anim_frame=anim_frame,
+                    state=goblin_state,
+                    skin_rgb=skin_rgb,
+                    tunic_rgb=tunic_rgb,
+                    seed=ent.get("seed", 101),
+                    facing=facing,
+                )
+            else:
+                body_color = (200, 60, 60) if flashing else (70, 190, 160)
+                breath = int(math.sin(pygame.time.get_ticks() * 0.008 + ent["x"]) * 6)
+                sprite_surf = get_cached_procedural_goblin_ghost(
+                    spriteWidth, spriteHeight, body_color, breath
+                )
+
+            span_start = None
+            for x in range(drawStartX, drawEndX):
+                col_visible = (0 <= x < RENDER_WIDTH) and (
+                    transformY <= ray_cache[x]["perpWallDist"] + 1e-4
+                )
+                if col_visible and span_start is None:
+                    span_start = x
+                elif not col_visible and span_start is not None:
+                    src_x = crop_x + (span_start - drawStartX)
+                    span_w = x - span_start
+                    screen.blit(
+                        sprite_surf.subsurface((src_x, crop_y, span_w, surf_h)),
+                        (span_start, drawStartY),
+                    )
+                    span_start = None
+
+            if span_start is not None:
+                src_x = crop_x + (span_start - drawStartX)
+                span_w = drawEndX - span_start
+                screen.blit(
+                    sprite_surf.subsurface((src_x, crop_y, span_w, surf_h)),
+                    (span_start, drawStartY),
+                )
+    t_spr1 = time.perf_counter() if perf_enabled else 0.0
+
+    t_ui0 = time.perf_counter() if perf_enabled else 0.0
+    if combat_state.attack_flash_timer > 0:
+        combat_state.attack_flash_timer -= 1
+
+    if combat_state.spell_effect_timer > 0:
+        spell_overlay = pygame.Surface((RENDER_WIDTH, RENDER_HEIGHT), pygame.SRCALPHA)
+        spell_overlay.fill((80, 160, 255, 50 + combat_state.spell_effect_timer * 4))
+        screen.blit(spell_overlay, (0, 0))
+        pygame.draw.circle(
+            screen,
+            (150, 220, 255),
+            (RENDER_WIDTH // 2, RENDER_HEIGHT // 2),
+            combat_state.spell_effect_timer * 14,
+            3,
+        )
+        combat_state.spell_effect_timer -= 1
+
+    # Assemble on virtual master surface
+    game_surface.blit(screen, (0, 0))
+
+    if ui_state.resting_confirmation:
+        rest_box = pygame.Rect(VIRTUAL_WIDTH // 2 - 210, VIRTUAL_HEIGHT // 2 - 60, 420, 120)
+        pygame.draw.rect(game_surface, (15, 20, 35), rest_box)
+        pygame.draw.rect(game_surface, (100, 180, 255), rest_box, 3)
+
+        title_lbl = font_title.render("REST AT CAMP?", True, (150, 220, 255))
+        sub_lbl1 = font_med.render(
+            f"Restore HP/Mana? (Cost: {len(party_members)} Food | Have: {party_state.food_portions})",
+            True,
+            (220, 220, 220),
+        )
+        sub_lbl2 = font_med.render("[Y] Yes, Rest  |  [N / ESC] Cancel", True, (255, 200, 100))
+
+        game_surface.blit(title_lbl, title_lbl.get_rect(center=(rest_box.centerx, rest_box.y + 25)))
+        game_surface.blit(sub_lbl1, sub_lbl1.get_rect(center=(rest_box.centerx, rest_box.y + 55)))
+        game_surface.blit(sub_lbl2, sub_lbl2.get_rect(center=(rest_box.centerx, rest_box.y + 90)))
+
+    elif ui_state.targeting_spell is not None:
+        banner_rect = pygame.Rect(40, 150, VIRTUAL_WIDTH - 80, 70)
+        pygame.draw.rect(game_surface, (10, 40, 20), banner_rect)
+        pygame.draw.rect(game_surface, (50, 255, 120), banner_rect, 3)
+
+        banner_title = font_title.render("CHOOSE PARTY MEMBER TO HEAL", True, (100, 255, 150))
+        banner_sub = font_med.render(
+            "Press party keys [1], [2], [3], or [4]  |  [ESC] to Cancel",
+            True,
+            (220, 240, 220),
+        )
+
+        game_surface.blit(
+            banner_title, banner_title.get_rect(center=(banner_rect.centerx, banner_rect.y + 22))
+        )
+        game_surface.blit(
+            banner_sub, banner_sub.get_rect(center=(banner_rect.centerx, banner_rect.y + 48))
+        )
+
+    elif combat_state.in_combat and current_opponent and current_opponent["alive"]:
+        combat_box = pygame.Rect(20, 40, VIRTUAL_WIDTH - 40, 80)
+        pygame.draw.rect(game_surface, (15, 15, 20), combat_box)
+        pygame.draw.rect(game_surface, (200, 50, 50), combat_box, 2)
+
+        enemy_lbl = font_large.render(
+            f"FIGHTING: {current_opponent['name']} (HP: {current_opponent['hp']}/{current_opponent['max_hp']})",
+            True,
+            (255, 100, 100),
+        )
+        turn_owner = (
+            combat.turn_queue[combat.turn_index]["name"]
+            if (
+                combat.turn_queue
+                and combat.turn_index < len(combat.turn_queue)
+                and combat.turn_queue[combat.turn_index] != current_opponent
+            )
+            else "Enemy"
+        )
+        msg_lbl = font_med.render(
+            f"[{turn_owner}'s Turn] {party_state.combat_message}", True, (240, 240, 240)
+        )
+        action_lbl = font_med.render(
+            "Commands: [A] Attack  |  [C] Spell Book  |  [W] Wait", True, (200, 200, 100)
+        )
+
+        game_surface.blit(enemy_lbl, (combat_box.x + 15, combat_box.y + 10))
+        game_surface.blit(msg_lbl, (combat_box.x + 15, combat_box.y + 35))
+        game_surface.blit(action_lbl, (combat_box.x + 15, combat_box.y + 55))
+
+    else:
+        max_width = VIRTUAL_WIDTH - 40 - 24
+        text_to_render = (
+            f"Status: {party_state.combat_message} | [1-4] Select (Press again for Sheet) "
+            "| [C] Spells | [R] Rest"
+        )
+        lines = []
+        words = text_to_render.split()
+
+        current_line = ""
+        for word in words:
+            test_line = current_line + (" " if current_line else "") + word
+            test_surface = font_med.render(test_line, True, (220, 220, 220))
+            if test_surface.get_width() <= max_width:
+                current_line = test_line
+            else:
+                lines.append(current_line)
+                current_line = word
+
+        if current_line:
+            lines.append(current_line)
+
+        line_height = font_med.get_linesize() if hasattr(font_med, "get_linesize") else 18
+        padding_y = 10
+        box_height = max(36, len(lines) * line_height + (padding_y * 2))
+
+        status_box = pygame.Rect(20, 40, VIRTUAL_WIDTH - 40, box_height)
+        pygame.draw.rect(game_surface, (15, 15, 20), status_box)
+        pygame.draw.rect(game_surface, (80, 80, 100), status_box, 1)
+
+        start_y = status_box.y + padding_y
+        for i, line in enumerate(lines):
+            y_pos = start_y + (i * line_height)
+            surface_text = font_med.render(line, True, (220, 220, 220))
+            game_surface.blit(surface_text, (status_box.x + 12, y_pos))
+
+    fullscreen_text = "[F11] Exit Fullscreen" if display.is_fullscreen else "[F11] Fullscreen"
+    txt = font_med.render(
+        f"{level_data['name']} | Gold: {party_state.gold} | Food: {party_state.food_portions} "
+        f"| [F1-F6] Switch Level | {fullscreen_text}",
+        True,
+        (240, 240, 240),
+    )
+    game_surface.blit(txt, (10, 10))
+
+    if combat_state.in_combat and combat.turn_queue and combat.turn_index < len(combat.turn_queue):
+        current_actor = combat.turn_queue[combat.turn_index]
+    else:
+        current_actor = party_members[party_state.selected_hero_index]
+    draw_party_ui(
+        game_surface,
+        current_actor=current_actor,
+        targeting_active=(ui_state.targeting_spell is not None),
+    )
+
+    if ui_state.map_visible:
+        draw_map(
+            game_surface,
+            world_map,
+            (pos_x, pos_y),
+            (dir_x, dir_y),
+            world.opponents,
+            level_name=level_data["name"],
+            floor_texture_id=level_data.get("floor_texture_id"),
+            texture_id=level_data.get("texture_id"),
+            floor_tex_grid=world.floor_tex_grid,
+            solid_grid=world.solid_grid,
+            door_cells=world.door_cells,
+        )
+    elif ui_state.viewing_spell_book is not None:
+        draw_spell_book(game_surface, ui_state.viewing_spell_book)
+    elif ui_state.viewing_character is not None:
+        draw_character_subscreen(game_surface, party_members[ui_state.viewing_character])
+    elif ui_state.shop_visible:
+        hero = party_members[party_state.selected_hero_index]
+        party_state.gold, shop_msg = draw_shop_dialog(game_surface, hero, party_state.gold)
+        party_state.combat_message = apply_dialog_message(party_state.combat_message, shop_msg)
+    elif ui_state.loot_visible:
+        party_state.selected_hero_index, loot_msg = draw_loot_dialog(
+            game_surface,
+            party_members,
+            party_state.selected_hero_index,
+            ui_state.loot_items,
+            ui_state.loot_source_name,
+            ui_state.loot_gold,
+        )
+        party_state.combat_message = apply_dialog_message(party_state.combat_message, loot_msg)
+    elif ui_state.training_hall_visible:
+        party_state.gold, party_state.selected_hero_index, hall_msg = draw_training_hall_dialog(
+            game_surface, party_members, party_state.selected_hero_index, party_state.gold
+        )
+        party_state.combat_message = apply_dialog_message(party_state.combat_message, hall_msg)
+
+    if ui_state.pending_quit:
+        quit_box = pygame.Rect(VIRTUAL_WIDTH // 2 - 210, VIRTUAL_HEIGHT // 2 - 60, 420, 120)
+        pygame.draw.rect(game_surface, (15, 20, 35), quit_box)
+        pygame.draw.rect(game_surface, (220, 80, 80), quit_box, 3)
+
+        title_lbl = font_title.render("QUIT GAME?", True, (255, 150, 150))
+        sub_lbl1 = font_med.render(
+            "Are you sure you want to exit the game?",
+            True,
+            (240, 230, 230),
+        )
+        sub_lbl2 = font_med.render("[Y] Yes, Quit  |  [N / ESC] Cancel", True, (180, 150, 150))
+
+        game_surface.blit(title_lbl, title_lbl.get_rect(center=(quit_box.centerx, quit_box.y + 25)))
+        game_surface.blit(sub_lbl1, sub_lbl1.get_rect(center=(quit_box.centerx, quit_box.y + 55)))
+        game_surface.blit(sub_lbl2, sub_lbl2.get_rect(center=(quit_box.centerx, quit_box.y + 90)))
+
+    if perf_enabled:
+        t1 = time.perf_counter()
+        perf_state.record_and_maybe_log(
+            total_ms=(t1 - t0) * 1000.0,
+            cast_ms=(t_cast1 - t_cast0) * 1000.0,
+            wall_ms=(t_wall1 - t_wall0) * 1000.0,
+            sprite_ms=(t_spr1 - t_spr0) * 1000.0,
+            ui_ms=(t1 - t_ui0) * 1000.0,
+            frame_layers=frame_layers,
+            frame_town_layers=frame_town_layers,
+            frame_max_h=frame_max_h,
+            frame_max_layers_col=frame_max_layers_col,
+        )
+
+    return game_surface
