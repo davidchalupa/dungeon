@@ -29,6 +29,7 @@ from ui.loot import handle_loot_key
 from ui.training_hall import handle_training_hall_key
 from engine.movement import handle_player_movement
 from engine.renderer import RENDER_HEIGHT, RENDER_WIDTH, apply_dialog_message
+from ui.common import get_virtual_mouse_pos_from_raw
 
 
 # ==========================================
@@ -99,6 +100,8 @@ class UIState:
     loot_items: list = field(default_factory=list)
     loot_source_name: str = ""
     loot_gold: int = 0
+    _quit_yes_rect: pygame.Rect = field(default_factory=lambda: pygame.Rect(0, 0, 145, 36))
+    _quit_no_rect: pygame.Rect = field(default_factory=lambda: pygame.Rect(0, 0, 145, 36))
 
 
 # ==========================================
@@ -139,6 +142,32 @@ ui_state = UIState()
 perf_state = PerfWindowState()
 
 load_level(world, combat_state, party_state, world.level_id)
+
+
+def _update_quit_dialog_button_positions():
+    """Updates button rect positions when pending_quit is active."""
+    if ui_state.pending_quit:
+        box_w, box_h = 420, 160
+        quit_box = pygame.Rect(
+            (VIRTUAL_WIDTH - box_w) // 2,
+            (VIRTUAL_HEIGHT - box_h) // 2 - 35,
+            box_w,
+            box_h
+        )
+
+        btn_w, btn_h = 145, 36
+        ui_state._quit_yes_rect = pygame.Rect(
+            quit_box.centerx - btn_w - 15,
+            quit_box.bottom - 52,
+            btn_w,
+            btn_h
+        )
+        ui_state._quit_no_rect = pygame.Rect(
+            quit_box.centerx + 15,
+            quit_box.bottom - 52,
+            btn_w,
+            btn_h
+        )
 
 
 def _execute_cell_action(action: dict) -> bool:
@@ -397,6 +426,19 @@ def present_scaled_surface(target_window, source_surface):
 # INPUT & TURN PROGRESSION
 # ==========================================
 def handle_mouse_click(event):
+    if ui_state.pending_quit:
+        mouse_pos = get_virtual_mouse_pos_from_raw(event.pos, display.window.get_size())
+
+        if ui_state._quit_yes_rect.collidepoint(mouse_pos):
+            import sys
+            pygame.quit()
+            sys.exit(0)
+
+        elif ui_state._quit_no_rect.collidepoint(mouse_pos):
+            ui_state.pending_quit = False
+            party_state.combat_message = "Quit cancelled."
+        return  # Exit early if quit dialog button clicked
+
     if event.button != 1:
         return
 
@@ -724,6 +766,8 @@ def main():
                 combat_state.current_opponent = enc_opp
                 party_state.combat_message = enc_msg
                 combat.start_combat_round(combat_state.current_opponent)
+
+        _update_quit_dialog_button_positions()
 
         rendered_surface = renderer.render_game(
             display, world,

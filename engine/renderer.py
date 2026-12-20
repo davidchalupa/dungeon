@@ -546,21 +546,72 @@ def render_game(display,
         party_state.combat_message = apply_dialog_message(party_state.combat_message, hall_msg)
 
     if ui_state.pending_quit:
-        quit_box = pygame.Rect(VIRTUAL_WIDTH // 2 - 210, VIRTUAL_HEIGHT // 2 - 60, 420, 120)
-        pygame.draw.rect(game_surface, (15, 20, 35), quit_box)
-        pygame.draw.rect(game_surface, (220, 80, 80), quit_box, 3)
+        # Semi-transparent dark overlay (like shop confirmation)
+        dim = pygame.Surface((VIRTUAL_WIDTH, VIRTUAL_HEIGHT), pygame.SRCALPHA)
+        dim.fill((0, 0, 0, 140))
+        game_surface.blit(dim, (0, 0))
 
-        title_lbl = font_title.render("QUIT GAME?", True, (255, 150, 150))
-        sub_lbl1 = font_med.render(
-            "Are you sure you want to exit the game?",
-            True,
-            (240, 230, 230),
+        box_w, box_h = 420, 160
+        quit_box = pygame.Rect(
+            (VIRTUAL_WIDTH - box_w) // 2,
+            (VIRTUAL_HEIGHT - box_h) // 2 - 35,
+            box_w,
+            box_h
         )
-        sub_lbl2 = font_med.render("[Y] Yes, Quit  |  [N / ESC] Cancel", True, (180, 150, 150))
 
-        game_surface.blit(title_lbl, title_lbl.get_rect(center=(quit_box.centerx, quit_box.y + 25)))
-        game_surface.blit(sub_lbl1, sub_lbl1.get_rect(center=(quit_box.centerx, quit_box.y + 55)))
-        game_surface.blit(sub_lbl2, sub_lbl2.get_rect(center=(quit_box.centerx, quit_box.y + 90)))
+        # Colored border matching danger theme (red-orange like sell confirmation)
+        pygame.draw.rect(game_surface, (18, 20, 34), quit_box)
+        pygame.draw.rect(game_surface, (220, 80, 75), quit_box, 3)
+
+        # Title text - larger and centered at top
+        title_text = "QUIT GAME?"
+        title_color = (255, 150, 140)
+        title_surf = font_title.render(title_text, True, title_color)
+        game_surface.blit(
+            title_surf,
+            title_surf.get_rect(center=(quit_box.centerx, quit_box.y + 30))
+        )
+
+        # Description text - left-aligned with icon placeholder space
+        desc_text = "Are you sure you want to exit the game?"
+        desc_color = (240, 235, 230)
+        desc_surf = font_med.render(desc_text, True, desc_color)
+        game_surface.blit(
+            desc_surf,
+            desc_surf.get_rect(midleft=(quit_box.x + 40, quit_box.y + 70))
+        )
+
+        # Two distinct buttons at bottom - EXACT shop positioning
+        btn_w, btn_h = 145, 36
+
+        confirm_yes_rect = pygame.Rect(
+            quit_box.centerx - btn_w - 15,
+            quit_box.bottom - 52,
+            btn_w,
+            btn_h
+        )
+
+        confirm_no_rect = pygame.Rect(
+            quit_box.centerx + 15,
+            quit_box.bottom - 52,
+            btn_w,
+            btn_h
+        )
+
+        # Button backgrounds (no hover detection yet)
+        pygame.draw.rect(game_surface, (30, 90, 48), confirm_yes_rect)
+        pygame.draw.rect(game_surface, (200, 180, 100), confirm_yes_rect, 2)
+
+        yes_text = "[Y] Yes, Quit"
+        yes_lbl = font_med.render(yes_text, True, (240, 255, 240))
+        game_surface.blit(yes_lbl, yes_lbl.get_rect(center=confirm_yes_rect.center))
+
+        pygame.draw.rect(game_surface, (95, 35, 35), confirm_no_rect)
+        pygame.draw.rect(game_surface, (220, 110, 110), confirm_no_rect, 2)
+
+        no_text = "[N / ESC] Cancel"
+        no_lbl = font_med.render(no_text, True, (255, 235, 235))
+        game_surface.blit(no_lbl, no_lbl.get_rect(center=confirm_no_rect.center))
 
     if perf_enabled:
         t1 = time.perf_counter()
