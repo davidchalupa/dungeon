@@ -29,6 +29,14 @@ ITEMS = {
         "path": "images/dagger.png",
         "price": 40,
     },
+    "stiletto": {
+        "name": "Stiletto",
+        "min_atk": 2,
+        "max_atk": 8,
+        "allowed_classes": ["Warrior", "Ranger", "Mage"],  # W, R, M (All)
+        "path": "images/stiletto.png",
+        "price": 120,
+    },
     "leather_armor": {
         "name": "Leather Armor",
         "min_def": 2,
@@ -74,7 +82,7 @@ ITEMS = {
     "hand_axe": {
         "name": "Hand axe",
         "type": "weapon",
-        "two_handed": True,
+        "two_handed": False,
         "min_atk": 7,
         "max_atk": 10,
         "allowed_classes": ["Warrior", "Ranger"],
