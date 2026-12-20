@@ -70,3 +70,26 @@ def create_wooden_house_window_texture():
     pygame.draw.line(surf, (120, 140, 155), (wx + 8, wy + wh - 10),
                      (wx + 22, wy + 8), 2)
     return surf
+
+
+def create_wooden_house_plain_texture():
+    """Plastered, timber-framed house wall: no window, no door."""
+    tex_size = 256
+    surf = pygame.Surface((tex_size, tex_size))
+    tex_rng = random.Random(79)
+
+    surf.fill((196, 178, 148))  # same warm plaster as the other variants
+
+    for _ in range(500):
+        px, py = tex_rng.randint(0, tex_size - 1), tex_rng.randint(0, tex_size - 1)
+        v = tex_rng.randint(-10, 10)
+        c = surf.get_at((px, py))
+        surf.set_at((px, py), (max(0, c[0] + v), max(0, c[1] + v), max(0, c[2] + v)))
+
+    timber = (94, 62, 38)
+    pygame.draw.rect(surf, timber, (0, 0, 14, tex_size))
+    pygame.draw.rect(surf, timber, (tex_size - 14, 0, 14, tex_size))
+    pygame.draw.rect(surf, timber, (0, 0, tex_size, 16))
+    pygame.draw.rect(surf, timber, (0, tex_size - 20, tex_size, 20))
+
+    return surf

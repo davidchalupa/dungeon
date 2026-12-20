@@ -2,7 +2,7 @@
   "id": 6,
   "name": "The Meadow House",
   "sky": true,
-  "default_wall": "shop_wall",
+  "default_wall": "wooden_house_wall",
   "default_floor": "grass",
   "legend": {
     ".": {
@@ -13,12 +13,17 @@
     "D": {
       "kind": "door",
       "solid": true,
-      "wall_texture": "shop_front"
+      "wall_texture": "wooden_house_door"
     },
     "W": {
       "kind": "wall",
       "solid": true,
-      "wall_texture": "shop_wall"
+      "wall_texture": "wooden_house_wall"
+    },
+    "w": {
+      "kind": "wall",
+      "solid": true,
+      "wall_texture": "wooden_house_window"
     }
   },
   "map": [
@@ -28,7 +33,7 @@
     "............",
     "............",
     ".....WDW....",
-    ".....WWW....",
+    ".....WwW....",
     "............",
     "............",
     "............",

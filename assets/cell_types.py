@@ -53,10 +53,11 @@ def default_legend() -> dict[str, CellSpec]:
         "1": CellSpec(char="1", kind="wall", solid=True, wall_texture="brick"),
         "2": CellSpec(char="2", kind="water", solid=False, floor_texture="water"),
         "3": CellSpec(char="3", kind="wall", solid=True, wall_texture="mossy_stone"),
-        "4": CellSpec(char="4", kind="door", solid=True, wall_texture="shop_front"),
-        "6": CellSpec(char="6", kind="wall", solid=True, wall_texture="shop_wall"),
+        "4": CellSpec(char="4", kind="door", solid=True, wall_texture="wooden_house_door"),
+        "6": CellSpec(char="6", kind="wall", solid=True, wall_texture="wooden_house_window"),
         "7": CellSpec(char="7", kind="door", solid=True, wall_texture="town_door"),
         "8": CellSpec(char="8", kind="door", solid=True, wall_texture="town_gate"),
+        "9": CellSpec(char="9", kind="wall", solid=True, wall_texture="wooden_house_wall"),
     }
 
 
