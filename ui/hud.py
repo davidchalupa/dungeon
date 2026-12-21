@@ -503,24 +503,22 @@ def draw_character_subscreen(surface, hero):
                     target_placed = True
 
             else:
+                # Only allow dropping into EMPTY inventory slots (unequip to inventory)
                 for i, rect in enumerate(inv_slot_rects):
-                    if rect.collidepoint(mouse_pos):
-                        old_inv_item = hero["inventory"][i]
+                    if rect.collidepoint(mouse_pos) and hero["inventory"][i] is None:
                         hero["inventory"][i] = _dragged_item
                         target_placed = True
-                        if old_inv_item:
-                            _return_item(hero, old_inv_item, _drag_source)
-                        break
 
-            if not target_placed:
-                placed_in_inv = False
+            # If dropped on occupied slot or no empty slots found, restore to original equipment slot
+            if not target_placed and _drag_source[0] in ("weapon", "armor", "shield"):
+                stype = _drag_source[0]
+                hero[stype] = _dragged_item  # Restore: hero["armor"] = item
+
+            elif not target_placed and _drag_source[0] == "inventory":
                 for i in range(10):
                     if hero["inventory"][i] is None:
                         hero["inventory"][i] = _dragged_item
-                        placed_in_inv = True
                         break
-                if not placed_in_inv:
-                    _return_item(hero, _dragged_item, _drag_source)
 
         _dragged_item = None
         _drag_source = None
