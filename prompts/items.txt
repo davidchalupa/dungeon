@@ -10,14 +10,8 @@ crude sword
 dagger
 "Pixel art icon of a classic iron dagger, short sharp blade, simple crossguard, leather-wrapped grip, small pommel, oriented diagonally from bottom-left to top-right. Clean outlines, high quality pixel art, suitable for a 16-bit RPG inventory. Size: 40x40 pixels. White background."
 
-stiletto 1
-Pixel art icon of a classic iron dagger, slender narrow blade, tiny grip, simple crossguard, small pommel, diagonal bottom-left to top-right. Clean outlines, high quality pixel art, 16-bit RPG inventory. Size: 40x40 pixels. White background.
-
-stiletto 2
+stiletto
 Pixel art icon of a classic iron dagger, thin spike-like blade, tiny grip, simple crossguard, small pommel, diagonal bottom-left to top-right. Clean outlines, high quality pixel art, 16-bit RPG inventory. Size: 40x40 pixels. White background.
-
-stiletto 3
-Pixel art icon of a classic iron dagger, narrow needle-thin blade, tiny grip, short crossguard, small pommel, diagonal bottom-left to top-right. Clean outlines, high quality pixel art, 16-bit RPG inventory. 40x40. White background.
 
 leather armor
 Pixel art icon of a classic leather armor chestpiece, fitted studded leather jerkin, natural brown leather texture with visible stitching and metal rivets, centered facing forward. Clean outlines, high quality pixel art, suitable for a 16-bit RPG inventory. Size: 40x40 pixels. White background.
