@@ -102,6 +102,8 @@ class UIState:
     loot_gold: int = 0
     _quit_yes_rect: pygame.Rect = field(default_factory=lambda: pygame.Rect(0, 0, 145, 36))
     _quit_no_rect: pygame.Rect = field(default_factory=lambda: pygame.Rect(0, 0, 145, 36))
+    _rest_yes_rect: pygame.Rect = field(default_factory=lambda: pygame.Rect(0, 0, 145, 36))
+    _rest_no_rect: pygame.Rect = field(default_factory=lambda: pygame.Rect(0, 0, 145, 36))
 
 
 # ==========================================
@@ -438,6 +440,16 @@ def handle_mouse_click(event):
             ui_state.pending_quit = False
             party_state.combat_message = "Quit cancelled."
         return  # Exit early if quit dialog button clicked
+
+    if ui_state.resting_confirmation:
+        mouse_pos = get_virtual_mouse_pos_from_raw(event.pos, display.window.get_size())
+
+        if ui_state._rest_yes_rect.collidepoint(mouse_pos):
+            perform_rest()
+
+        elif ui_state._rest_no_rect.collidepoint(mouse_pos):
+            ui_state.resting_confirmation = False
+            party_state.combat_message = "Resting cancelled."
 
     if event.button != 1:
         return
