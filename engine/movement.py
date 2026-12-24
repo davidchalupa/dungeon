@@ -13,6 +13,10 @@ PLAYER_RADIUS = 0.22
 CHEST_COLLIDERS = []
 CHEST_BLOCK_RADIUS = 0.75
 
+# Pit/entrance colliders, registered by dungeon.py at level load (list of (x, y) centers).
+PIT_COLLIDERS = []
+PIT_BLOCK_RADIUS = 0.75
+
 # Compiled boolean grid [y][x], synced from world.solid_grid at level load.
 SOLID_GRID: list[list[bool]] | None = None
 
@@ -20,6 +24,14 @@ SOLID_GRID: list[list[bool]] | None = None
 def _chests_clear(x, y):
     for cx, cy in CHEST_COLLIDERS:
         if math.hypot(x - cx, y - cy) < CHEST_BLOCK_RADIUS + PLAYER_RADIUS:
+            return False
+    return True
+
+
+def _pits_clear(x, y):
+    """Check distance to any pit center. Return True if no pits nearby."""
+    for px, py in PIT_COLLIDERS:
+        if math.hypot(x - px, y - py) < PIT_BLOCK_RADIUS + PLAYER_RADIUS:
             return False
     return True
 
@@ -56,8 +68,8 @@ def _grid_clear(x, y, radius=PLAYER_RADIUS):
 
 
 def _can_stand(x, y):
-    """Combined solid check: solid_grid + combat overrides + chests."""
-    return _grid_clear(x, y, PLAYER_RADIUS) and _chests_clear(x, y)
+    """Combined solid check: solid_grid + combat overrides + chests + pits."""
+    return _grid_clear(x, y, PLAYER_RADIUS) and _chests_clear(x, y) and _pits_clear(x, y)
 
 
 def handle_player_movement(posX, posY, dirX, dirY, planeX, planeY):

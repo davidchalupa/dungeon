@@ -286,6 +286,13 @@ def load_level(world, combat_state, party_state, level_id, spawn: dict | None = 
     movement.SOLID_GRID = world.solid_grid
     movement.CHEST_COLLIDERS = [(c["x"], c["y"]) for c in world.chests]
 
+    ## Register warp cells as pits. These are non-solid but should block walking (pit floor).
+    PIT_COLLIDERS = []
+    for cell, action in compiled.get("actions_by_cell", {}).items():
+        if isinstance(action, dict) and action.get("type") == "warp":
+            PIT_COLLIDERS.append(cell)  # e.g., (12, 4)
+    movement.PIT_COLLIDERS = tuple(PIT_COLLIDERS)  # or keep as list; movement.py reads it directly
+
     combat_state.in_combat = False
     combat_state.current_opponent = None
     party_state.combat_message = "Exploring the dungeon... Press [R] to Rest."

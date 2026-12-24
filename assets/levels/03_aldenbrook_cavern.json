@@ -21,7 +21,7 @@
         "type": "warp",
         "target_level_id": 1,
         "spawn": {
-          "x": 13.5,
+          "x": 13.0,
           "y": 1.5,
           "dir_x": -1.0,
           "dir_y": 0.0
