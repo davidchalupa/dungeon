@@ -233,7 +233,14 @@ def render_game(display,
         if perf_enabled and len(layers) > frame_max_layers_col:
             frame_max_layers_col = len(layers)
 
-        for layer in reversed(layers):
+        covered_top = RENDER_HEIGHT
+        covered_bottom = 0
+        full_column_covered = False
+
+        for layer in layers:
+            if full_column_covered:
+                break
+
             perpWallDist = layer["perpWallDist"]
             side = layer["side"]
             wallX = layer["wallX"]
@@ -254,6 +261,10 @@ def render_game(display,
             drawEnd = min(RENDER_HEIGHT, raw_end)
             vis_h = drawEnd - drawStart
             if vis_h <= 0:
+                continue
+
+            # Skip layers completely behind an already-drawn opaque vertical span.
+            if covered_bottom > covered_top and drawStart >= covered_top and drawEnd <= covered_bottom:
                 continue
 
             texX = int(wallX * tex_res)
@@ -297,6 +308,16 @@ def render_game(display,
             except ValueError:
                 fallback_color = (130, 130, 140) if side == 0 else (100, 100, 110)
                 pygame.draw.line(screen, fallback_color, (x, drawStart), (x, drawEnd - 1))
+
+            if covered_bottom <= covered_top:
+                covered_top = drawStart
+                covered_bottom = drawEnd
+            else:
+                covered_top = min(covered_top, drawStart)
+                covered_bottom = max(covered_bottom, drawEnd)
+
+            if covered_top <= 0 and covered_bottom >= RENDER_HEIGHT:
+                full_column_covered = True
 
     t_wall1 = time.perf_counter() if perf_enabled else 0.0
 
