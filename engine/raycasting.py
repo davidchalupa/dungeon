@@ -3,7 +3,7 @@ import math
 from assets import cell_types
 import engine.combat as combat
 
-MAX_WALL_LAYERS = 3       # tune per visual needs
+MAX_WALL_LAYERS = 2       # tune per visual needs
 MAX_INTERIOR_RUN = 2      # stacked ridges drawn per contiguous structure run
 MAX_RAY_DISTANCE = 40.0   # stop marching past this many cells
 MAX_MARCH_STEPS = 512     # safety cap on DDA steps per ray

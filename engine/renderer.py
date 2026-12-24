@@ -39,19 +39,34 @@ TEXTURE_STRIPS: dict[str, list] = {
 }
 
 
+DARK_TEXTURE_STRIPS: dict[str, list] = {}
+for _tex_key, _tex in WALL_TEXTURES.items():
+    _dark = _tex.copy()
+    _shade = pygame.Surface(_dark.get_size())
+    _shade.fill((30, 30, 30))
+    _dark.blit(_shade, (0, 0), special_flags=pygame.BLEND_SUB)
+    DARK_TEXTURE_STRIPS[_tex_key] = [
+        _dark.subsurface((x, 0, 1, _dark.get_height()))
+        for x in range(_dark.get_width())
+    ]
+
+
 def get_wall_strips(
     wall_tex_grid: list[list[str | None]] | None,
     map_x: int,
     map_y: int,
     fallback_key: str = "mossy_stone",
+    *,
+    dark: bool = False,
 ):
     """Returns vertical texture strips for the hit wall cell (x, y)."""
+    strip_table = DARK_TEXTURE_STRIPS if dark else TEXTURE_STRIPS
     tex_key = fallback_key
     if wall_tex_grid and 0 <= map_y < len(wall_tex_grid) and 0 <= map_x < len(wall_tex_grid[map_y]):
         candidate = wall_tex_grid[map_y][map_x]
-        if candidate in TEXTURE_STRIPS:
+        if candidate in strip_table:
             tex_key = candidate
-    return TEXTURE_STRIPS.get(tex_key) or next(iter(TEXTURE_STRIPS.values()))
+    return strip_table.get(tex_key) or next(iter(strip_table.values()))
 
 
 # ==========================================
@@ -249,17 +264,21 @@ def render_game(display,
 
             map_x, map_y = _resolve_ray_cell(layer, pos_x, pos_y)
             wall_strips = get_wall_strips(
-                world.wall_tex_grid, map_x, map_y, world.active_texture_id
+                world.wall_tex_grid,
+                map_x,
+                map_y,
+                world.active_texture_id,
+                dark=(side == 1),
             )
             if perf_enabled:
                 parent = wall_strips[0].get_parent() if wall_strips else None
                 if parent in TOWN_PARENT_SURFACES:
                     frame_town_layers += 1
                 elif (
-                    world.wall_tex_grid
-                    and 0 <= map_y < len(world.wall_tex_grid)
-                    and 0 <= map_x < len(world.wall_tex_grid[map_y])
-                    and world.wall_tex_grid[map_y][map_x] in TOWN_KEYS
+                        world.wall_tex_grid
+                        and 0 <= map_y < len(world.wall_tex_grid)
+                        and 0 <= map_x < len(world.wall_tex_grid[map_y])
+                        and world.wall_tex_grid[map_y][map_x] in TOWN_KEYS
                 ):
                     frame_town_layers += 1
 
@@ -274,15 +293,11 @@ def render_game(display,
                     src_strip = wall_strip.subsurface((0, src_y0, 1, src_y1 - src_y0))
 
                 scaled_strip = pygame.transform.scale(src_strip, (1, vis_h))
-
-                if side == 1:
-                    darken = _get_darken_surface(vis_h)
-                    scaled_strip.blit(darken, (0, 0), special_flags=pygame.BLEND_SUB)
-
                 screen.blit(scaled_strip, (x, drawStart))
             except ValueError:
                 fallback_color = (130, 130, 140) if side == 0 else (100, 100, 110)
                 pygame.draw.line(screen, fallback_color, (x, drawStart), (x, drawEnd - 1))
+
     t_wall1 = time.perf_counter() if perf_enabled else 0.0
 
     t_spr0 = time.perf_counter() if perf_enabled else 0.0
