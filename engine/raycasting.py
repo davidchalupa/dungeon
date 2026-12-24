@@ -52,6 +52,7 @@ def cast_rays(
     combat_is_wall = combat.is_wall
     has_tex_grid = wall_tex_grid is not None
     has_solid_grid = solid_grid is not None
+    use_multi_layer = max_wall_layers > 1
     start_map_x = int(posX)
     start_map_y = int(posY)
 
@@ -92,7 +93,7 @@ def cast_rays(
             prev_is_wall = False
 
         prev_key = None
-        side_by_structure = {}
+        side_by_structure = {} if use_multi_layer else None
         interior_run = 0
         steps = 0
 
@@ -125,24 +126,28 @@ def cast_rays(
                     key = cell_type
 
                 is_interface = (not prev_is_wall) or (key != prev_key)
-                stored_side = side_by_structure.get(key)
 
                 record = False
-                if is_interface:
-                    if len(hits) >= max_wall_layers:
-                        drop = next(
-                            (i for i in range(len(hits) - 1, -1, -1) if hits[i]["interior"]),
-                            len(hits) - 1,
-                        )
-                        del hits[drop]
-                    record = True
-                    interior_run = 0
-                    if key not in side_by_structure:
-                        side_by_structure[key] = side
-                elif stored_side is None or side == stored_side:
-                    if len(hits) < max_wall_layers and interior_run < MAX_INTERIOR_RUN:
+                if not use_multi_layer:
+                    if not hits:
                         record = True
-                        interior_run += 1
+                else:
+                    stored_side = side_by_structure.get(key)
+                    if is_interface:
+                        if len(hits) >= max_wall_layers:
+                            drop = next(
+                                (i for i in range(len(hits) - 1, -1, -1) if hits[i]["interior"]),
+                                len(hits) - 1,
+                            )
+                            del hits[drop]
+                        record = True
+                        interior_run = 0
+                        if key not in side_by_structure:
+                            side_by_structure[key] = side
+                    elif stored_side is None or side == stored_side:
+                        if len(hits) < max_wall_layers and interior_run < MAX_INTERIOR_RUN:
+                            record = True
+                            interior_run += 1
 
                 if record:
                     if side == 0:
@@ -163,7 +168,11 @@ def cast_rays(
                         "interior": not is_interface,
                     })
 
-                    if stop_on_opaque_keys and key in stop_on_opaque_keys and not is_interface:
+                    if (
+                        stop_on_opaque_keys
+                        and key in stop_on_opaque_keys
+                        and (not use_multi_layer or not is_interface)
+                    ):
                         break
                     if perpWallDist > MAX_RAY_DISTANCE:
                         break

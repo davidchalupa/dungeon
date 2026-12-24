@@ -63,6 +63,64 @@ RENDER_WIDTH, RENDER_HEIGHT = 840, 546
 CEILING_COLOR = (40, 40, 50)
 FLOOR_COLOR = (60, 50, 40)
 
+OPAQUE_WALL_KEYS = frozenset({"mossy_stone", "town_door", "town_gate"})
+
+TOWN_PARENT_SURFACES: frozenset[pygame.Surface] = frozenset(
+    parent
+    for key in TOWN_KEYS
+    if (strips := TEXTURE_STRIPS.get(key))
+    and strips
+    and (parent := strips[0].get_parent()) is not None
+)
+
+_DARKEN_CACHE: dict[int, pygame.Surface] = {}
+_STATUS_WRAP_CACHE: dict[tuple[str, int], list[str]] = {}
+_STATUS_WRAP_CACHE_MAX = 256
+_SPELL_OVERLAY_CACHE: pygame.Surface | None = None
+
+
+def _get_darken_surface(height: int) -> pygame.Surface:
+    surf = _DARKEN_CACHE.get(height)
+    if surf is None:
+        surf = pygame.Surface((1, height))
+        surf.fill((30, 30, 30))
+        if len(_DARKEN_CACHE) >= 2048:
+            _DARKEN_CACHE.clear()
+        _DARKEN_CACHE[height] = surf
+    return surf
+
+
+def _wrap_status_text(font, text: str, max_width: int) -> list[str]:
+    cache_key = (text, max_width)
+    cached = _STATUS_WRAP_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
+    lines: list[str] = []
+    current_line = ""
+    for word in text.split():
+        test_line = f"{current_line} {word}" if current_line else word
+        if font.size(test_line)[0] <= max_width:
+            current_line = test_line
+        else:
+            if current_line:
+                lines.append(current_line)
+            current_line = word
+    if current_line:
+        lines.append(current_line)
+
+    if len(_STATUS_WRAP_CACHE) >= _STATUS_WRAP_CACHE_MAX:
+        _STATUS_WRAP_CACHE.clear()
+    _STATUS_WRAP_CACHE[cache_key] = lines
+    return lines
+
+
+def _get_spell_overlay() -> pygame.Surface:
+    global _SPELL_OVERLAY_CACHE
+    if _SPELL_OVERLAY_CACHE is None or _SPELL_OVERLAY_CACHE.get_size() != (RENDER_WIDTH, RENDER_HEIGHT):
+        _SPELL_OVERLAY_CACHE = pygame.Surface((RENDER_WIDTH, RENDER_HEIGHT), pygame.SRCALPHA)
+    return _SPELL_OVERLAY_CACHE
+
 
 def _resolve_ray_cell(data, pos_x: float, pos_y: float) -> tuple[int, int]:
     """Returns integer (map_x, map_y) for a ray hit, falling back to hit-point projection."""
@@ -134,6 +192,8 @@ def render_game(display,
     ray_cache = cast_rays(
         pos_x, pos_y, dir_x, dir_y, plane_x, plane_y,
         world_map, RENDER_WIDTH, world.wall_tex_grid,
+        solid_grid=world.solid_grid,
+        stop_on_opaque_keys=OPAQUE_WALL_KEYS,
     )
     t_cast1 = time.perf_counter() if perf_enabled else 0.0
 
@@ -141,16 +201,6 @@ def render_game(display,
     frame_town_layers = 0
     frame_max_h = 0
     frame_max_layers_col = 0
-
-    town_strips = (
-        tuple(
-            s[0].get_parent()
-            for key in TOWN_KEYS
-            if (s := TEXTURE_STRIPS.get(key)) and s[0].get_parent() is not None
-        )
-        if perf_enabled
-        else ()
-    )
 
     t_wall0 = time.perf_counter() if perf_enabled else 0.0
     for x in range(RENDER_WIDTH):
@@ -183,8 +233,13 @@ def render_game(display,
                 if lineHeight > frame_max_h:
                     frame_max_h = lineHeight
 
-            drawStart = (RENDER_HEIGHT - lineHeight) // 2
-            drawEnd = drawStart + lineHeight - 1
+            raw_start = (RENDER_HEIGHT - lineHeight) // 2
+            raw_end = raw_start + lineHeight
+            drawStart = max(0, raw_start)
+            drawEnd = min(RENDER_HEIGHT, raw_end)
+            vis_h = drawEnd - drawStart
+            if vis_h <= 0:
+                continue
 
             texX = int(wallX * tex_res)
             if side == 0 and rayDirX < 0:
@@ -197,29 +252,37 @@ def render_game(display,
                 world.wall_tex_grid, map_x, map_y, world.active_texture_id
             )
             if perf_enabled:
-                if wall_strips and wall_strips[0].get_parent() in town_strips:
+                parent = wall_strips[0].get_parent() if wall_strips else None
+                if parent in TOWN_PARENT_SURFACES:
                     frame_town_layers += 1
                 elif (
-                        world.wall_tex_grid
-                        and 0 <= map_y < len(world.wall_tex_grid)
-                        and 0 <= map_x < len(world.wall_tex_grid[map_y])
-                        and world.wall_tex_grid[map_y][map_x] in TOWN_KEYS
+                    world.wall_tex_grid
+                    and 0 <= map_y < len(world.wall_tex_grid)
+                    and 0 <= map_x < len(world.wall_tex_grid[map_y])
+                    and world.wall_tex_grid[map_y][map_x] in TOWN_KEYS
                 ):
                     frame_town_layers += 1
 
             try:
                 wall_strip = wall_strips[texX % len(wall_strips)]
-                scaled_strip = pygame.transform.scale(wall_strip, (1, lineHeight))
+                strip_h = wall_strip.get_height()
+                if vis_h == lineHeight:
+                    src_strip = wall_strip
+                else:
+                    src_y0 = max(0, min(strip_h - 1, int((drawStart - raw_start) * strip_h / lineHeight)))
+                    src_y1 = max(src_y0 + 1, min(strip_h, int((drawEnd - raw_start) * strip_h / lineHeight)))
+                    src_strip = wall_strip.subsurface((0, src_y0, 1, src_y1 - src_y0))
+
+                scaled_strip = pygame.transform.scale(src_strip, (1, vis_h))
 
                 if side == 1:
-                    darken = pygame.Surface((1, lineHeight))
-                    darken.fill((30, 30, 30))
+                    darken = _get_darken_surface(vis_h)
                     scaled_strip.blit(darken, (0, 0), special_flags=pygame.BLEND_SUB)
 
                 screen.blit(scaled_strip, (x, drawStart))
             except ValueError:
                 fallback_color = (130, 130, 140) if side == 0 else (100, 100, 110)
-                pygame.draw.line(screen, fallback_color, (x, drawStart), (x, drawEnd))
+                pygame.draw.line(screen, fallback_color, (x, drawStart), (x, drawEnd - 1))
     t_wall1 = time.perf_counter() if perf_enabled else 0.0
 
     t_spr0 = time.perf_counter() if perf_enabled else 0.0
@@ -371,7 +434,7 @@ def render_game(display,
         combat_state.attack_flash_timer -= 1
 
     if combat_state.spell_effect_timer > 0:
-        spell_overlay = pygame.Surface((RENDER_WIDTH, RENDER_HEIGHT), pygame.SRCALPHA)
+        spell_overlay = _get_spell_overlay()
         spell_overlay.fill((80, 160, 255, 50 + combat_state.spell_effect_timer * 4))
         screen.blit(spell_overlay, (0, 0))
         pygame.draw.circle(
@@ -509,21 +572,7 @@ def render_game(display,
             f"Status: {party_state.combat_message} | [1-4] Select (Press again for Sheet) "
             "| [C] Spells | [R] Rest"
         )
-        lines = []
-        words = text_to_render.split()
-
-        current_line = ""
-        for word in words:
-            test_line = current_line + (" " if current_line else "") + word
-            test_surface = font_med.render(test_line, True, (220, 220, 220))
-            if test_surface.get_width() <= max_width:
-                current_line = test_line
-            else:
-                lines.append(current_line)
-                current_line = word
-
-        if current_line:
-            lines.append(current_line)
+        lines = _wrap_status_text(font_med, text_to_render, max_width)
 
         line_height = font_med.get_linesize() if hasattr(font_med, "get_linesize") else 18
         padding_y = 10

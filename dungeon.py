@@ -3,6 +3,7 @@ import math
 import random
 import sys
 import pygame
+import time
 
 import numpy as np
 from engine.floor_and_sky import FloorCaster, make_sky
@@ -733,6 +734,14 @@ def _check_step_cell_action():
 # ==========================================
 def main():
     running = True
+    log_interval_s = 0.5
+    spike_threshold_ms = 33.3
+    last_log = time.monotonic()
+    frames = 0
+    sum_render_ms = 0.0
+    sum_present_ms = 0.0
+    sum_flip_ms = 0.0
+
     while running:
         sel_idx = party_state.selected_hero_index
         if party_members[sel_idx]["hp"] <= 0:
@@ -781,12 +790,14 @@ def main():
 
         _update_quit_dialog_button_positions()
 
+        t_render0 = time.perf_counter()
         rendered_surface = renderer.render_game(
             display, world,
             combat_state, ui_state, party_state, perf_state,
             floor_caster, sky_surface,
             font_med, font_large, font_title
         )
+        render_ms = (time.perf_counter() - t_render0) * 1000.0
 
         potion_msg = consume_last_potion_message()
         if potion_msg:
@@ -794,8 +805,38 @@ def main():
             if combat_state.in_combat and ui_state.viewing_character is not None:
                 combat.turn_index += 1
 
+        t_present0 = time.perf_counter()
         present_scaled_surface(display.window, rendered_surface)
+        present_ms = (time.perf_counter() - t_present0) * 1000.0
+
+        t_flip0 = time.perf_counter()
         pygame.display.flip()
+        flip_ms = (time.perf_counter() - t_flip0) * 1000.0
+
+        frames += 1
+        sum_render_ms += render_ms
+        sum_present_ms += present_ms
+        sum_flip_ms += flip_ms
+
+        frame_total_ms = render_ms + present_ms + flip_ms
+        now = time.monotonic()
+        if frame_total_ms > spike_threshold_ms:
+            print(
+                f"[frame SPIKE] total={frame_total_ms:.1f}ms "
+                f"(render={render_ms:.1f}, present={present_ms:.1f}, flip={flip_ms:.1f})"
+            )
+        if (now - last_log) >= log_interval_s:
+            n = max(1, frames)
+            print(
+                f"[frame AVG] render={sum_render_ms / n:.1f}ms "
+                f"present={sum_present_ms / n:.1f}ms flip={sum_flip_ms / n:.1f}ms"
+            )
+            last_log = now
+            frames = 0
+            sum_render_ms = 0.0
+            sum_present_ms = 0.0
+            sum_flip_ms = 0.0
+
         clock.tick(60)
 
     pygame.quit()
