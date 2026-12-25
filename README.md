@@ -47,5 +47,5 @@ install_game.bat
 Then, to run the game:
 
 ```
-run_game.sh
+run_game.bat
 ```
