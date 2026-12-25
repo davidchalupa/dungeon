@@ -28,3 +28,24 @@ Then, to run the game:
 ```
 ./run_game.sh
 ```
+
+### Installation and running on Windows
+
+As a first step, install Python from here: https://www.python.org/downloads/windows/.
+
+**Important**: as of late 2026, `pygame` framework on which this game is built seems to be supported on Windows
+only by Python 3.13 or older. Please download and install Python 3.13 or older.
+
+Support for newer versions of Python is in progress.
+
+To install the game, navigate to the main directory and run:
+
+```
+install_game.bat
+```
+
+Then, to run the game:
+
+```
+run_game.sh
+```

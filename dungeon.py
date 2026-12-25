@@ -4,6 +4,7 @@ import random
 import sys
 import pygame
 import time
+import gc
 
 import numpy as np
 from engine.floor_and_sky import FloorCaster, make_sky
@@ -790,6 +791,11 @@ def main():
 
         _update_quit_dialog_button_positions()
 
+        gc_pause_ms = 0.0
+        gc_was_enabled = gc.isenabled()
+        if gc_was_enabled:
+            gc.disable()
+
         t_render0 = time.perf_counter()
         rendered_surface = renderer.render_game(
             display, world,
@@ -813,17 +819,27 @@ def main():
         pygame.display.flip()
         flip_ms = (time.perf_counter() - t_flip0) * 1000.0
 
+        if gc_was_enabled:
+            gc.enable()
+            if gc.isenabled() and any(gc.get_count()[i] >= gc.get_threshold()[i] for i in range(3)):
+                t_gc0 = time.perf_counter()
+                gc.collect(0)
+                gc_pause_ms = (time.perf_counter() - t_gc0) * 1000.0
+
         frames += 1
         sum_render_ms += render_ms
         sum_present_ms += present_ms
         sum_flip_ms += flip_ms
 
-        frame_total_ms = render_ms + present_ms + flip_ms
+        frame_total_ms = render_ms + present_ms + flip_ms + gc_pause_ms
         now = time.monotonic()
         if frame_total_ms > spike_threshold_ms:
+            layers_val = getattr(perf_state, "last_layers", getattr(perf_state, "layers", "?"))
+            max_h_val = getattr(perf_state, "last_max_h", getattr(perf_state, "max_h", "?"))
             print(
                 f"[frame SPIKE] total={frame_total_ms:.1f}ms "
-                f"(render={render_ms:.1f}, present={present_ms:.1f}, flip={flip_ms:.1f})"
+                f"(render={render_ms:.1f}, present={present_ms:.1f}, flip={flip_ms:.1f}, gc={gc_pause_ms:.1f}) "
+                f"pos=({world.pos_x:.2f},{world.pos_y:.2f}) layers={layers_val} max_h={max_h_val}"
             )
         if (now - last_log) >= log_interval_s:
             n = max(1, frames)
@@ -836,7 +852,6 @@ def main():
             sum_render_ms = 0.0
             sum_present_ms = 0.0
             sum_flip_ms = 0.0
-
         clock.tick(60)
 
     pygame.quit()
