@@ -115,6 +115,13 @@ ITEMS = {
         "path": "images/mana-potion.png",
         "price": 10,
     },
+    "poison-antidote": {
+        "name": "Poison antidote",
+        "type": "potion",
+        "allowed_classes": ["Warrior", "Ranger", "Mage"],
+        "path": "images/poison-antidote.png",
+        "price": 50,
+    },
 }
 
 ITEM_ICONS = {}
