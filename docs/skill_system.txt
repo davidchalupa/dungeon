@@ -1,0 +1,39 @@
+5 types of skills
+-----------------
+
+Weapons
+
+- Dagger - gives +1 damage for every 2 skill points; classes: Warrior, Ranger, Mage
+- Sword - gives +1 damage for every 2 skill points; classes: Warrior, Ranger
+- Axe - gives +1 damage for every 2 skill points; classes: Warrior, Ranger
+- Spear - gives +1 damage for every 2 skill points; classes: Warrior, Ranger
+- Special - gives +1 damage for every 2 skill points; classes: Warrior
+- Unarmed - applied only when carrying no weapon, gives +1 damage for every skill point; classes: Warrior, Ranger, Mage
+
+Armor
+
+- Leather - gives +1 defense for every 2 skill points; classes: Warrior, Ranger, Mage
+- Scale - gives +1 defense for every 2 skill points; classes: Warrior, Ranger
+- Chain - gives +1 defense for every 2 skill points; classes: Warrior, Ranger
+- Plate - gives +1 defense for every 2 skill points; classes: Warrior
+- Shield - gives +1 defense for every 2 skill points; classes: Warrior
+
+Magic
+
+- Elemental - skill points determine which spells can be learned and at which level, determines strength of spells
+- Spirit - skill points determine which spells can be learned and at which level, determines strength of spells
+
+Miscellaneous (with skill points)
+
+- Learning - increases experience points gained; classes: Warrior, Ranger, Mage
+- Body building - increases hit points gained; classes: Warrior, Ranger, Mage
+- Meditation - increases mana; classes: Ranger, Mage
+
+Miscellaneous (without skill points)
+
+- Warrior mage - allows Mages to wear some selection of weapons other than dagger; classes: Mage
+- Swimming - allows the party member to swim in shallow water; classes: Warrior, Ranger, Mage
+- Dagger master - allows use of dagger in left hand; classes: Warrior, Ranger, Mage
+- Sword master - allows use of sword in left hand; classes: Warrior, Ranger
+- Ninja - allows using of staff and nunchaku together with unarmed skill; classes: Warrior
+- Cartographer - notes the map cells visible in the map view; classes: Warrior, Ranger, Mage

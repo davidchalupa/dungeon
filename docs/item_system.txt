@@ -1,0 +1,46 @@
+4 levels of items (+ artifacts)
+-------------------------------
+
+Dagger
+
+- Level 1: dagger, stiletto
+- Level 2: crystal dagger
+- Level 3: amber dagger
+- Level 4: emerald dagger
+
+Sword
+
+- Level 1: crude sword, longsword, two-handed sword (2H)
+- Level 2:
+- Level 3:
+- Level 4: obsidian sword
+
+Axe
+
+- Level 1: hand axe, bardiche (2H)
+- Level 2:
+- Level 3:
+- Level 4:
+
+Spear
+
+- Level 1:
+- Level 2:
+- Level 3:
+- Level 4:
+
+Special
+
+- Level 1: nunchaku
+- Level 2:
+- Level 3:
+- Level 4:
+
+Staff - a special case - can be worn by anyone
+
+
+Enchantments
+------------
+
+- there will be 3 levels of them
+- the exact system is TBD

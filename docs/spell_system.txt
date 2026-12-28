@@ -1,0 +1,13 @@
+Spell system
+------------
+
+Spells available
+
+- Magic arrow - type: spirit (1), cost: 1; causes 3 damage + 1 damage for every spirit skill point
+- Heal - type: spirit (1), cost: 2; heals 5 hit points + 2 hit points for every spirit skill point
+- Fire bolt - type: elemental (2), cost: 2; causes 1-2 damage for every elemental skill point
+- Enchant item - type: spirit (2), elemental (2), cost: 10; gives a level 1 enchantment to a non-magic item
+
+Further spells TBD
+
+- Automaping, Thundershock, Acid spray, Swarm of insects, Levitation
