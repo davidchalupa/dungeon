@@ -113,17 +113,21 @@ class ClockState:
     minutes_since_midnight: int = 8 * 60  # 08:00 AM
     accumulator_s: float = 0.0
 
-    def advance(self, dt_s: float) -> bool:
-        """Advances 1 in-game minute per 1.0 real second. Returns True if minute changed."""
+    def advance(self, dt_s: float) -> int:
+        """Advances 1 in-game minute per 1.0 real second. Returns hours crossed."""
         if dt_s <= 0:
-            return False
+            return 0
         self.accumulator_s += dt_s
         ticks = int(self.accumulator_s)
         if ticks <= 0:
-            return False
+            return 0
         self.accumulator_s -= ticks
-        self.minutes_since_midnight = (self.minutes_since_midnight + ticks) % (24 * 60)
-        return True
+
+        prev_hour = self.minutes_since_midnight // 60
+        total_minutes = self.minutes_since_midnight + ticks
+        hours_crossed = total_minutes // 60 - prev_hour
+        self.minutes_since_midnight = total_minutes % (24 * 60)
+        return max(0, hours_crossed)
 
     def format_12h(self) -> str:
         hour_24, minute = divmod(self.minutes_since_midnight, 60)
@@ -345,27 +349,30 @@ def can_rest_here():
 
 
 def perform_rest():
-    """Consumes party food and restores HP/MP for all party members."""
+    """Consumes party food and restores HP/MP for non-poisoned party members."""
     food_cost = len(party_members)
     if party_state.food_portions >= food_cost:
         party_state.food_portions -= food_cost
+        skipped_poison = []
         for hero in party_members:
-            hero["hp"] = hero["max_hp"]
             if "max_mp" in hero:
                 hero["mp"] = hero["max_mp"]
             else:
                 hero["mp"] = hero.get("mp", 50)
-        ui_state.resting_confirmation = False
-        party_state.combat_message = (
-            f"The party rests, consuming {food_cost} food portions. HP & Mana restored!"
-        )
-        return True
 
-    ui_state.resting_confirmation = False
-    party_state.combat_message = (
-        f"Not enough food to rest! Need {food_cost} portions (have {party_state.food_portions})."
-    )
-    return False
+            if hero.get("poisoned"):
+                skipped_poison.append(hero["name"])
+            else:
+                hero["hp"] = hero["max_hp"]
+
+        ui_state.resting_confirmation = False
+        msg = f"The party rests, consuming {food_cost} food portions."
+        if skipped_poison:
+            msg += f" Poison prevents HP recovery for {', '.join(skipped_poison)}."
+        else:
+            msg += " HP & Mana restored!"
+        party_state.combat_message = msg
+        return True
 
 
 def open_nearby_chest():
@@ -404,6 +411,24 @@ def interact_with_door_ahead():
         _execute_cell_action(action)
     else:
         party_state.combat_message = "This door is locked or leads nowhere."
+
+
+def apply_hourly_poison_damage(hours: int):
+    poisoned_names = []
+    fainted_names = []
+
+    for hero in party_members:
+        if hero.get("poisoned") and hero["hp"] > 0:
+            hero["hp"] = max(0, hero["hp"] - hours)
+            poisoned_names.append(hero["name"])
+            if hero["hp"] == 0:
+                fainted_names.append(hero["name"])
+
+    if poisoned_names:
+        msg = f"Poison deals {hours} damage to {', '.join(poisoned_names)}."
+        if fainted_names:
+            msg += f" {', '.join(fainted_names)} fainted!"
+        party_state.combat_message = msg
 
 
 # ==========================================
@@ -720,6 +745,12 @@ def step_enemy_turn():
                     combat_state.attack_flash_timer = 20
                     party_state.combat_message = f"{current_opponent['name']} attacks {target['name']} for {dmg} damage!"
 
+                    # ToDo: this is rather crude, refactor to be a part of enemy spec
+                    if target["hp"] > 0 and current_opponent.get("sprite") == "spider":
+                        if not target.get("poisoned") and random.random() < 0.30:
+                            target["poisoned"] = True
+                            party_state.combat_message += f" {target['name']} is poisoned!"
+
                     if all(h["hp"] <= 0 for h in party_members):
                         party_state.combat_message = "Your party has fallen... Press ESC to quit."
                         current_opponent["alive"] = False
@@ -775,7 +806,9 @@ def main():
         now_frame = time.monotonic()
         dt_s = now_frame - last_frame_time
         last_frame_time = now_frame
-        clock_state.advance(dt_s)
+        hours_crossed = clock_state.advance(dt_s)
+        if hours_crossed > 0:
+            apply_hourly_poison_damage(hours_crossed)
 
         sel_idx = party_state.selected_hero_index
         if party_members[sel_idx]["hp"] <= 0:

@@ -68,6 +68,14 @@ def draw_party_ui(surface, current_actor=None, targeting_active=False):
             surface.blit(flash_surf, (cx, start_y))
             pygame.draw.rect(surface, (100, 255, 150), (cx, start_y, HERO_PORTRAIT_SIZE, HERO_PORTRAIT_SIZE), 3)
 
+        # Poison highlight
+        if hero.get("poisoned"):
+            badge_rect = pygame.Rect(cx + HERO_PORTRAIT_SIZE - 24, start_y + 2, 22, 22)
+            pygame.draw.rect(surface, (130, 30, 35), badge_rect, border_radius=4)
+            pygame.draw.rect(surface, (255, 110, 110), badge_rect, 2, border_radius=4)
+            p_txt = font_med.render("P", True, (255, 235, 235))
+            surface.blit(p_txt, p_txt.get_rect(center=badge_rect.center))
+
         # Targeting mode highlight (bright pulsing border & number badge)
         if targeting_active:
             pulse = int(abs(math.sin(pygame.time.get_ticks() * 0.01)) * 100) + 155
@@ -327,6 +335,13 @@ def draw_character_subscreen(surface, hero):
     surface.blit(atk_txt, (stats_x, stats_y + 136))
     surface.blit(def_txt, (stats_x, stats_y + 156))
 
+    # Character status
+    is_poisoned = bool(hero.get("poisoned"))
+    status_color = (120, 240, 120) if is_poisoned else (160, 170, 180)
+    status_text = "Status: Poisoned" if is_poisoned else "Status: Healthy"
+    status_txt = font_med.render(status_text, True, status_color)
+    surface.blit(status_txt, (stats_x, stats_y + 176))
+
     # Silhouette & Equipment Slots
     sil_center_x = bg_rect.centerx - 60
     sil_center_y = bg_rect.centery + 10
@@ -478,6 +493,14 @@ def draw_character_subscreen(surface, hero):
                     hero["mp"] = hero.get("mp", 0) + restored
                     _last_potion_message = f"{hero['name']} drinks a Mana potion and restores {restored} MP!"
                 target_placed = True
+            elif _dragged_item.get("id") == "poison-antidote":
+                if not hero.get("poisoned"):
+                    _last_potion_message = f"{hero['name']} is not poisoned!"
+                    _return_item(hero, _dragged_item, _drag_source)
+                else:
+                    hero["poisoned"] = False
+                    _last_potion_message = f"{hero['name']} drinks a Poison antidote and is cured!"
+                target_placed = True
         else:
             item_is_weapon = "min_atk" in _dragged_item or _dragged_item.get("type") == "weapon"
             item_is_shield = _dragged_item.get("type") == "shield"
@@ -613,6 +636,8 @@ def draw_character_subscreen(surface, hero):
                     hover_stats = f"Restores {item['heal']} HP (Drag to body)"
                 elif item.get("type") == "potion" and "mana" in item:
                     hover_stats = f"Restores {item['mana']} MP (Drag to body)"
+                elif item.get("type") == "potion" and item.get("id") == "poison-antidote":
+                    hover_stats = "Cures Poison (Drag to body)"
                 elif item.get("type") == "ring":
                     hover_stats = "Accessory (Ring)"
                 else:
