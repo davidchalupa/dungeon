@@ -108,6 +108,32 @@ class UIState:
     _rest_no_rect: pygame.Rect = field(default_factory=lambda: pygame.Rect(0, 0, 145, 36))
 
 
+@dataclass
+class ClockState:
+    minutes_since_midnight: int = 8 * 60  # 08:00 AM
+    accumulator_s: float = 0.0
+
+    def advance(self, dt_s: float) -> bool:
+        """Advances 1 in-game minute per 1.0 real second. Returns True if minute changed."""
+        if dt_s <= 0:
+            return False
+        self.accumulator_s += dt_s
+        ticks = int(self.accumulator_s)
+        if ticks <= 0:
+            return False
+        self.accumulator_s -= ticks
+        self.minutes_since_midnight = (self.minutes_since_midnight + ticks) % (24 * 60)
+        return True
+
+    def format_12h(self) -> str:
+        hour_24, minute = divmod(self.minutes_since_midnight, 60)
+        period = "AM" if hour_24 < 12 else "PM"
+        hour_12 = hour_24 % 12
+        if hour_12 == 0:
+            hour_12 = 12
+        return f"{hour_12}:{minute:02d} {period}"
+
+
 # ==========================================
 # DISPLAY, ASSETS & INITIAL GAME STATE
 # ==========================================
@@ -144,6 +170,7 @@ combat_state = CombatState()
 party_state = PartyProgressState()
 ui_state = UIState()
 perf_state = PerfWindowState()
+clock_state = ClockState()
 
 load_level(world, combat_state, party_state, world.level_id)
 
@@ -743,7 +770,13 @@ def main():
     sum_present_ms = 0.0
     sum_flip_ms = 0.0
 
+    last_frame_time = time.monotonic()
     while running:
+        now_frame = time.monotonic()
+        dt_s = now_frame - last_frame_time
+        last_frame_time = now_frame
+        clock_state.advance(dt_s)
+
         sel_idx = party_state.selected_hero_index
         if party_members[sel_idx]["hp"] <= 0:
             living_indices = [i for i, h in enumerate(party_members) if h["hp"] > 0]
@@ -799,7 +832,7 @@ def main():
         t_render0 = time.perf_counter()
         rendered_surface = renderer.render_game(
             display, world,
-            combat_state, ui_state, party_state, perf_state,
+            combat_state, ui_state, party_state, perf_state, clock_state,
             floor_caster, sky_surface,
             font_med, font_large, font_title
         )

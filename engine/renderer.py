@@ -167,6 +167,7 @@ def render_game(display,
                 ui_state,
                 party_state,
                 perf_state,
+                clock_state,
                 floor_caster,
                 sky_surface,
                 font_med, font_large, font_title):
@@ -625,12 +626,17 @@ def render_game(display,
             game_surface.blit(surface_text, (status_box.x + 12, y_pos))
 
     fullscreen_text = "[F11] Exit Fullscreen" if display.is_fullscreen else "[F11] Fullscreen"
-    txt = font_med.render(
-        f"{level_data['name']} | Gold: {party_state.gold} | Food: {party_state.food_portions} "
-        f"| [F1-F6] Switch Level | {fullscreen_text}",
-        True,
-        (240, 240, 240),
-    )
+    clock_text = clock_state.format_12h() if clock_state is not None else ""
+    header_parts = [
+        level_data["name"],
+        f"Gold: {party_state.gold}",
+        f"Food: {party_state.food_portions}",
+    ]
+    if clock_text:
+        header_parts.append(f"Time: {clock_text}")
+    header_parts.extend(["[F1-F6] Switch Level", fullscreen_text])
+
+    txt = font_med.render(" | ".join(header_parts), True, (240, 240, 240))
     game_surface.blit(txt, (10, 10))
 
     if combat_state.in_combat and combat.turn_queue and combat.turn_index < len(combat.turn_queue):
