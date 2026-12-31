@@ -16,6 +16,7 @@ _prev_mouse_pressed = False
 armor_slot_rect = pygame.Rect(0, 0, 0, 0)
 weapon_slot_rect = pygame.Rect(0, 0, 0, 0)
 shield_slot_rect = pygame.Rect(0, 0, 0, 0)
+ring_slot_rects = []
 silhouette_drop_rect = pygame.Rect(0, 0, 0, 0)
 inv_slot_rects = []
 
@@ -276,7 +277,12 @@ def draw_spell_book(surface, hero):
 # ==========================================
 def draw_character_subscreen(surface, hero):
     global _dragged_item, _drag_source, _prev_mouse_pressed
-    global armor_slot_rect, weapon_slot_rect, silhouette_drop_rect, inv_slot_rects, _last_potion_message
+    global armor_slot_rect, weapon_slot_rect, shield_slot_rect, ring_slot_rects
+    global silhouette_drop_rect, inv_slot_rects, _last_potion_message
+
+    if "rings" not in hero or len(hero["rings"]) != 4:
+        existing = list(hero.get("rings", []))[:4]
+        hero["rings"] = existing + [None] * (4 - len(existing))
 
     font_med, font_large, _ = get_fonts()
     w = surface.get_width()
@@ -436,6 +442,33 @@ def draw_character_subscreen(surface, hero):
         s_icon = get_item_icon(shield)
         surface.blit(s_icon, s_icon.get_rect(center=shield_slot_rect.center))
 
+    # 4 compact ring slots below the silhouette (~2x smaller than 40x40 equipment slots)
+    ring_size = 28
+    ring_gap = 8
+    rings = hero["rings"]
+    total_rings_w = 4 * ring_size + 3 * ring_gap
+    rings_start_x = sil_center_x - total_rings_w // 2
+    rings_y = max(sil_center_y + 62, 465)  # stays above the y=555 footer
+
+    ring_slot_rects = []
+    for r_idx in range(4):
+        r_rect = pygame.Rect(
+            rings_start_x + r_idx * (ring_size + ring_gap),
+            rings_y,
+            ring_size,
+            ring_size,
+        )
+        ring_slot_rects.append(r_rect)
+
+        pygame.draw.rect(surface, (30, 30, 38), r_rect)
+        pygame.draw.rect(surface, (110, 100, 70), r_rect, 2)
+
+        ring_item = rings[r_idx]
+        if ring_item is not None:
+            r_icon = get_item_icon(ring_item)
+            scaled_r_icon = pygame.transform.smoothscale(r_icon, (ring_size - 6, ring_size - 6))
+            surface.blit(scaled_r_icon, scaled_r_icon.get_rect(center=r_rect.center))
+
     # 10 Inventory Slots (Right Hand Side)
     inv_start_x = bg_rect.right - 340
     inv_start_y = bg_rect.y + 60
@@ -490,6 +523,13 @@ def draw_character_subscreen(surface, hero):
             _dragged_item = hero["shield"]
             _drag_source = ("shield", None)
             hero["shield"] = None
+        elif any(r.collidepoint(mouse_pos) for r in ring_slot_rects):
+            for r_idx, r_rect in enumerate(ring_slot_rects):
+                if r_rect.collidepoint(mouse_pos) and hero["rings"][r_idx]:
+                    _dragged_item = hero["rings"][r_idx]
+                    _drag_source = ("ring", r_idx)
+                    hero["rings"][r_idx] = None
+                    break
         else:
             for i, rect in enumerate(inv_slot_rects):
                 if rect.collidepoint(mouse_pos) and hero["inventory"][i]:
@@ -562,6 +602,7 @@ def draw_character_subscreen(surface, hero):
             item_is_weapon = "min_atk" in _dragged_item or _dragged_item.get("type") == "weapon"
             item_is_shield = _dragged_item.get("type") == "shield"
             item_is_armor = not item_is_shield and ("min_def" in _dragged_item or _dragged_item.get("type") == "armor")
+            item_is_ring = _dragged_item.get("type") == "ring"
 
             is_weapon_drop = weapon_slot_rect.collidepoint(mouse_pos) or (
                     silhouette_drop_rect.collidepoint(mouse_pos) and mouse_pos[0] < sil_center_x - 20
@@ -626,6 +667,21 @@ def draw_character_subscreen(surface, hero):
                     _return_item(hero, _dragged_item, _drag_source)
                     target_placed = True
 
+            elif item_is_ring and any(r.collidepoint(mouse_pos) for r in ring_slot_rects):
+                for r_idx, r_rect in enumerate(ring_slot_rects):
+                    if r_rect.collidepoint(mouse_pos):
+                        allowed = _dragged_item.get("allowed_classes", ["Warrior", "Ranger", "Mage"])
+                        if hero["class"] in allowed:
+                            old_ring = hero["rings"][r_idx]
+                            hero["rings"][r_idx] = _dragged_item
+                            target_placed = True
+                            if old_ring:
+                                _return_item(hero, old_ring, _drag_source)
+                        else:
+                            _return_item(hero, _dragged_item, _drag_source)
+                            target_placed = True
+                        break
+
             else:
                 # Only allow dropping into EMPTY inventory slots (unequip to inventory)
                 for i, rect in enumerate(inv_slot_rects):
@@ -637,6 +693,15 @@ def draw_character_subscreen(surface, hero):
             if not target_placed and _drag_source[0] in ("weapon", "armor", "shield"):
                 stype = _drag_source[0]
                 hero[stype] = _dragged_item  # Restore: hero["armor"] = item
+            elif not target_placed and _drag_source[0] == "ring":
+                r_idx = _drag_source[1]
+                if hero["rings"][r_idx] is None:
+                    hero["rings"][r_idx] = _dragged_item
+                else:
+                    for i in range(10):
+                        if hero["inventory"][i] is None:
+                            hero["inventory"][i] = _dragged_item
+                            break
 
             elif not target_placed and _drag_source[0] == "inventory":
                 for i in range(10):
@@ -676,6 +741,16 @@ def draw_character_subscreen(surface, hero):
         hover_stats = f"Def: {hero['shield']['min_def']}-{hero['shield']['max_def']}"
         allowed_str = get_class_abbrev_str(hero['shield'].get("allowed_classes", []))
         hover_classes = f"Classes: {allowed_str}"
+    elif any(r.collidepoint(mouse_pos) for r in ring_slot_rects):
+        for r_idx, r_rect in enumerate(ring_slot_rects):
+            ring_item = hero["rings"][r_idx]
+            if r_rect.collidepoint(mouse_pos) and ring_item:
+                hovered_item = ring_item
+                hover_title = f"Ring: {ring_item['name']}"
+                hover_stats = "Accessory (Ring)"
+                allowed_str = get_class_abbrev_str(ring_item.get("allowed_classes", []))
+                hover_classes = f"Classes: {allowed_str}"
+                break
     else:
         # Check inventory slots for hovers
         for i, rect in enumerate(inv_slot_rects):
@@ -741,6 +816,14 @@ def _return_item(hero, item, source):
         hero["armor"] = item
     elif stype == "shield":
         hero["shield"] = item
+    elif stype == "ring":
+        if hero["rings"][idx] is None:
+            hero["rings"][idx] = item
+        else:
+            for i in range(10):
+                if hero["inventory"][i] is None:
+                    hero["inventory"][i] = item
+                    break
     elif stype == "inventory":
         if hero["inventory"][idx] is None:
             hero["inventory"][idx] = item
