@@ -21,6 +21,9 @@ inv_slot_rects = []
 
 _last_potion_message = None
 
+_char_subscreen_tab = "attributes"
+_char_tab_rects = {}
+
 
 def consume_last_potion_message():
     """Returns and clears the latest potion consumption status message, if any."""
@@ -298,8 +301,16 @@ def draw_character_subscreen(surface, hero):
     avatar_y = bg_rect.y + 60
     surface.blit(hero["avatar"], (avatar_x, avatar_y))
 
-    stats_x = avatar_x + 110
-    stats_y = avatar_y + 5
+    global _char_subscreen_tab, _char_tab_rects
+
+    # 1. Identity block (avatar + name/class/level/exp)
+    avatar_x = bg_rect.x + 25
+    avatar_y = bg_rect.y + 60
+    avatar_rect = pygame.Rect(avatar_x, avatar_y, HERO_PORTRAIT_SIZE, HERO_PORTRAIT_SIZE)
+    surface.blit(hero["avatar"], avatar_rect.topleft)
+
+    info_x = avatar_x + HERO_PORTRAIT_SIZE + 14
+    info_y = avatar_y + 2
     name_txt = font_large.render(hero["name"], True, (255, 255, 255))
     class_txt = font_med.render(f"Class: {hero['class']}", True, (180, 180, 190))
 
@@ -309,41 +320,87 @@ def draw_character_subscreen(surface, hero):
 
     level_txt = font_med.render(f"Level: {lvl}", True, (220, 200, 100))
     exp_txt = font_med.render(f"Experience: {exp} / {target_exp}", True, (220, 200, 100))
-    hp_txt = font_med.render(f"Hit Points: {hero['hp']} / {hero['max_hp']}", True, (120, 220, 120))
-    mp_txt = font_med.render(f"Mana: {hero['mp']} / {hero['max_mp']}", True, (120, 180, 255))
 
-    atk_str = f"Attack: {hero['weapon']['min_atk']}-{hero['weapon']['max_atk']}" if hero["weapon"] else "Attack: 0"
+    surface.blit(name_txt, (info_x, info_y))
+    surface.blit(class_txt, (info_x, info_y + 20))
+    surface.blit(level_txt, (info_x, info_y + 42))
+    surface.blit(exp_txt, (info_x, info_y + 62))
 
-    armor = hero.get("armor")
-    shield = hero.get("shield")
-    min_def = (armor["min_def"] if armor else 0) + (shield["min_def"] if shield else 0)
-    max_def = (armor["max_def"] if armor else 0) + (shield["max_def"] if shield else 0)
-    def_str = f"Defense: {min_def}-{max_def}" if (armor or shield) else "Defense: 0"
+    # 2. Narrow provisional tabs directly below the avatar (swap text for icons later)
+    tabs = [("attributes", "ATTR"), ("skills", "SKL")]
+    tab_w = 44
+    tab_h = 20
+    tab_gap = 8
+    tab_y = avatar_y + HERO_PORTRAIT_SIZE + 10
+    _char_tab_rects = {}
 
-    atk_txt = font_med.render(atk_str, True, (220, 120, 120))
-    def_txt = font_med.render(def_str, True, (120, 160, 220))
+    for idx, (tab_key, tab_label) in enumerate(tabs):
+        tx = avatar_x + idx * (tab_w + tab_gap)
+        t_rect = pygame.Rect(tx, tab_y, tab_w, tab_h)
+        _char_tab_rects[tab_key] = t_rect
 
-    surface.blit(name_txt, (stats_x, stats_y))
-    surface.blit(class_txt, (stats_x, stats_y + 20))
-    surface.blit(level_txt, (stats_x, stats_y + 42))
-    surface.blit(exp_txt, (stats_x, stats_y + 62))
+        is_active = _char_subscreen_tab == tab_key
+        fill = (65, 60, 45) if is_active else (30, 30, 38)
+        border = (210, 185, 110) if is_active else (80, 80, 95)
+        pygame.draw.rect(surface, fill, t_rect, border_radius=3)
+        pygame.draw.rect(surface, border, t_rect, 1, border_radius=3)
 
-    pygame.draw.line(surface, (70, 70, 85), (stats_x, stats_y + 86), (stats_x + 220, stats_y + 86), 1)
+        t_txt = font_med.render(tab_label, True, (255, 240, 180) if is_active else (170, 175, 185))
+        surface.blit(t_txt, t_txt.get_rect(center=t_rect.center))
 
-    surface.blit(hp_txt, (stats_x, stats_y + 96))
-    surface.blit(mp_txt, (stats_x, stats_y + 116))
-    surface.blit(atk_txt, (stats_x, stats_y + 136))
-    surface.blit(def_txt, (stats_x, stats_y + 156))
+    # 3. Borderless stats & attributes below the tabs
+    content_x = avatar_x
+    content_y = tab_y + tab_h + 12
 
-    # Character status
-    is_poisoned = bool(hero.get("poisoned"))
-    status_color = (120, 240, 120) if is_poisoned else (160, 170, 180)
-    status_text = "Status: Poisoned" if is_poisoned else "Status: Healthy"
-    status_txt = font_med.render(status_text, True, status_color)
-    surface.blit(status_txt, (stats_x, stats_y + 176))
+    if _char_subscreen_tab == "attributes":
+        armor = hero.get("armor")
+        shield = hero.get("shield")
+        atk_str = f"{hero['weapon']['min_atk']}-{hero['weapon']['max_atk']}" if hero["weapon"] else "0"
+        min_def = (armor["min_def"] if armor else 0) + (shield["min_def"] if shield else 0)
+        max_def = (armor["max_def"] if armor else 0) + (shield["max_def"] if shield else 0)
+        def_str = f"{min_def}-{max_def}" if (armor or shield) else "0"
+
+        is_poisoned = bool(hero.get("poisoned"))
+        status_text = "Poisoned" if is_poisoned else "Healthy"
+        status_color = (120, 240, 120) if is_poisoned else (160, 170, 180)
+
+        vitals = [
+            ("Hit Points", f"{hero['hp']} / {hero['max_hp']}", (120, 220, 120)),
+            ("Mana", f"{hero['mp']} / {hero['max_mp']}", (120, 180, 255)),
+            ("Attack", atk_str, (220, 120, 120)),
+            ("Defense", def_str, (120, 160, 220)),
+            ("Status", status_text, status_color),
+        ]
+        for i, (label, val, col) in enumerate(vitals):
+            ry = content_y + i * 20
+            surface.blit(font_med.render(f"{label}:", True, (185, 190, 200)), (content_x, ry))
+            surface.blit(font_med.render(val, True, col), (content_x + 110, ry))
+
+        div_y = content_y + len(vitals) * 20 + 6
+        pygame.draw.line(surface, (65, 65, 78), (content_x, div_y), (content_x + 210, div_y), 1)
+
+        stats = hero.get("stats", {})
+        attr_rows = [
+            ("Strength", stats.get("strength", 15)),
+            ("Intellect", stats.get("intellect", 15)),
+            ("Endurance", stats.get("endurance", 15)),
+            ("Speed", stats.get("speed", 15)),
+        ]
+        attr_y = div_y + 10
+        for i, (label, val) in enumerate(attr_rows):
+            ry = attr_y + i * 20
+            surface.blit(font_med.render(f"{label}:", True, (210, 200, 150)), (content_x, ry))
+            surface.blit(font_med.render(str(val), True, (240, 240, 240)), (content_x + 110, ry))
+    else:
+        skills = hero.get("skills", [])
+        if not skills:
+            surface.blit(font_med.render("No skills learned.", True, (160, 165, 175)), (content_x, content_y))
+        else:
+            for i, sk in enumerate(skills):
+                surface.blit(font_med.render(f"• {sk}", True, (220, 220, 230)), (content_x, content_y + i * 20))
 
     # Silhouette & Equipment Slots
-    sil_center_x = bg_rect.centerx - 60
+    sil_center_x = bg_rect.centerx - 40
     sil_center_y = bg_rect.centery + 10
     sil_color = (55, 55, 70)
 
