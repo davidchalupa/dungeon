@@ -49,6 +49,20 @@ def calculate_damage(opponent, target):
     return raw_dmg
 
 
+def apply_poison_effect(opponent, target_hero):
+    """Applies poison effect if enemy defines a chance."""
+    poison = opponent.get("poison")
+    if not poison or "chance" not in poison:
+        return ""
+
+    roll = random.random()
+    if roll < poison["chance"] and not target_hero.get("poisoned"):
+        target_hero["poisoned"] = True
+        msg_suffix = f" {target_hero['name']} is poisoned!"
+        return msg_suffix
+    return ""
+
+
 def is_water(x, y, map_data=None, floor_tex_grid=None):
     active_floors = floor_tex_grid if floor_tex_grid is not None else FLOOR_TEX_GRID
     if active_floors is not None:

@@ -740,16 +740,15 @@ def step_enemy_turn():
             if living_heroes:
                 if combat.has_line_of_sight(world.pos_x, world.pos_y, current_opponent["x"], current_opponent["y"]):
                     target = random.choice(living_heroes)
+
                     dmg = combat.calculate_damage(current_opponent, target)
                     target["hp"] = max(0, target["hp"] - dmg)
                     combat_state.attack_flash_timer = 20
                     party_state.combat_message = f"{current_opponent['name']} attacks {target['name']} for {dmg} damage!"
 
-                    # ToDo: this is rather crude, refactor to be a part of enemy spec
-                    if target["hp"] > 0 and current_opponent.get("sprite") == "spider":
-                        if not target.get("poisoned") and random.random() < 0.30:
-                            target["poisoned"] = True
-                            party_state.combat_message += f" {target['name']} is poisoned!"
+                    poison_msg = combat.apply_poison_effect(current_opponent, target)
+                    if poison_msg:
+                        party_state.combat_message += f" {target['name']} is poisoned!"
 
                     if all(h["hp"] <= 0 for h in party_members):
                         party_state.combat_message = "Your party has fallen... Press ESC to quit."

@@ -22,6 +22,9 @@ ENEMY_STATS = {
         "exp_reward": 130,
         "drop_chance": 0.30,
         "drop_pool": ["bronze_ring"],
+        "poison": {
+            "chance": 0.30,
+        },
     },
     "toxic_slime": {
         "name": "Toxic Slime",
