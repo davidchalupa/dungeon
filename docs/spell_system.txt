@@ -10,4 +10,4 @@ Spells available
 
 Further spells TBD
 
-- Automaping, Thundershock, Acid spray, Swarm of insects, Levitation
+- Automapping, Thundershock, Acid spray, Swarm of insects, Levitation

@@ -11,28 +11,28 @@ Dagger
 Sword
 
 - Level 1: crude sword, longsword, two-handed sword (2H)
-- Level 2:
-- Level 3:
+- Level 2: iron broadsword
+- Level 3: flamberge (2H)
 - Level 4: obsidian sword
 
 Axe
 
 - Level 1: hand axe, bardiche (2H)
-- Level 2:
+- Level 2: war axe, battleaxe (2H)
 - Level 3:
 - Level 4:
 
 Spear
 
-- Level 1:
-- Level 2:
+- Level 1: sharpened staff, trident (2H)
+- Level 2: pike, halberd
 - Level 3:
 - Level 4:
 
 Special
 
 - Level 1: nunchaku
-- Level 2:
+- Level 2: morning star
 - Level 3:
 - Level 4:
 
@@ -42,7 +42,7 @@ Leather
 
 - Level 1: leather armor
 - Level 2: studded leather armor
-- Level 3:
+- Level 3: armored tunic
 - Level 4: aristocrat's leather
 
 Scale
@@ -50,21 +50,33 @@ Scale
 - Level 1: scale armor
 - Level 2: steel scale armor
 - Level 3: imperial scale armor
-- Level 4:
+- Level 4: dragonhide scales
 
 Chain
 
 - Level 1: chain mail
-- Level 2:
+- Level 2: hauberk
 - Level 3:
 - Level 4:
 
 Plate
 
-- Level 1: plate armor
-- Level 2:
+- Level 1: breastplate
+- Level 2: iron plate armor
 - Level 3:
 - Level 4: obsidian plate armor
+
+Shield
+
+- Level 1: small shield
+- Level 2: battle buckler
+- Level 3: kite shield
+- Level 4:
+
+
+Other ideas:
+- phoenix feather coat
+- adamantine shield
 
 
 Enchantments
