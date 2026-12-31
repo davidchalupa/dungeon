@@ -63,3 +63,9 @@ Pixel art icon of a broadsword, very broad flat dark-iron blade with fuller, wid
 
 sharpened staff
 Pixel art icon of a sharpened wooden staff, long straight shaft with a tapered pointed tip, simple worn wood grain, diagonal bottom-left to top-right. Clean outlines, high quality pixel art, 16-bit RPG inventory icon. Size: 40x40 pixels. White background.
+
+ornate war axe
+Pixel art icon of an ornate iron war axe, heavy double-bitted curved steel blades, studded metal reinforcements, wrapped wooden handle, pommel spike, diagonal bottom-left to top-right. Clean outlines, high quality 16-bit RPG inventory icon. Size: 40x40 pixels. White background.
+
+broad axe
+Pixel art icon of an iron broad axe, wide flared curved cutting blade, reinforced steel socket, sturdy dark wooden handle, studded grip, oriented diagonally from bottom-left to top-right. Clean outlines, 16-bit RPG inventory icon. Size: 40x40 pixels. White background.

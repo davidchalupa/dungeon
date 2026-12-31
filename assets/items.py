@@ -21,6 +21,16 @@ ITEMS = {
         "path": "images/longsword.png",
         "price": 120,
     },
+    "iron_broadsword": {
+        "name": "Iron broadsword",
+        "type": "weapon",
+        "two_handed": False,
+        "min_atk": 9,
+        "max_atk": 14,
+        "allowed_classes": ["Warrior", "Ranger"],  # W, R
+        "path": "images/iron-broadsword.png",
+        "price": 300,
+    },
     "dagger": {
         "name": "Dagger",
         "min_atk": 2,
@@ -37,6 +47,16 @@ ITEMS = {
         "path": "images/stiletto.png",
         "price": 120,
     },
+    "crystal_dagger": {
+        "name": "Crystal dagger",
+        "type": "weapon",
+        "two_handed": False,
+        "min_atk": 5,
+        "max_atk": 9,
+        "allowed_classes": ["Warrior", "Ranger", "Mage"],  # W, R, M (All)
+        "path": "images/crystal-dagger.png",
+        "price": 300,
+    },
     "leather_armor": {
         "name": "Leather Armor",
         "min_def": 2,
@@ -52,6 +72,15 @@ ITEMS = {
         "allowed_classes": ["Warrior", "Ranger"],  # W, R
         "path": "images/scale-armor.png",
         "price": 150,
+    },
+    "steel_scale_armor": {
+        "name": "Steel Scale Armor",
+        "type": "armor",
+        "min_def": 6,
+        "max_def": 8,
+        "allowed_classes": ["Warrior", "Ranger"],  # W, R
+        "path": "images/steel-scale-armor.png",
+        "price": 400,
     },
     "bronze_ring": {
         "name": "Bronze Ring",
@@ -89,6 +118,16 @@ ITEMS = {
         "path": "images/hand-axe.png",
         "price": 130,
     },
+    "broad_axe": {
+        "name": "Broad axe",
+        "type": "weapon",
+        "two_handed": False,
+        "min_atk": 9,
+        "max_atk": 13,
+        "allowed_classes": ["Warrior", "Ranger"],
+        "path": "images/broad-axe.png",
+        "price": 260,
+    },
     "nunchaku": {
         "name": "Nunchaku",
         "type": "weapon",
@@ -98,6 +137,16 @@ ITEMS = {
         "allowed_classes": ["Warrior"],
         "path": "images/nunchaku.png",
         "price": 100,
+    },
+    "sharpened_staff": {
+        "name": "Sharpened staff",
+        "type": "weapon",
+        "two_handed": True,
+        "min_atk": 2,
+        "max_atk": 10,
+        "allowed_classes": ["Warrior", "Ranger"],  # W, R
+        "path": "images/sharpened-staff.png",
+        "price": 80,
     },
     "healing_potion": {
         "name": "Healing potion",

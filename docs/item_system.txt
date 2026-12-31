@@ -18,8 +18,8 @@ Sword
 Axe
 
 - Level 1: hand axe, bardiche (2H)
-- Level 2: war axe, battleaxe (2H)
-- Level 3:
+- Level 2: broad axe, poleaxe (2H)
+- Level 3: ornate war axe
 - Level 4:
 
 Spear
