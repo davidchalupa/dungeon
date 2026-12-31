@@ -38,9 +38,39 @@ Special
 
 Staff - a special case - can be worn by anyone
 
+Leather
+
+- Level 1: leather armor
+- Level 2: studded leather armor
+- Level 3:
+- Level 4: aristocrat's leather
+
+Scale
+
+- Level 1: scale armor
+- Level 2: steel scale armor
+- Level 3: imperial scale armor
+- Level 4:
+
+Chain
+
+- Level 1: chain mail
+- Level 2:
+- Level 3:
+- Level 4:
+
+Plate
+
+- Level 1: plate armor
+- Level 2:
+- Level 3:
+- Level 4: obsidian plate armor
+
 
 Enchantments
 ------------
 
 - there will be 3 levels of them
+- magical damage will be: fire, electricity, poison
+
 - the exact system is TBD
