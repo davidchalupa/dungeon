@@ -54,3 +54,12 @@ Pixel art icon of a tiny glass mana potion drop flask, pale blue liquid, cork st
 
 Poison antidote
 Pixel art icon of a small, modest glass poison antidote vial, compact round bulb with muted purple liquid, short neck, cork stopper, extra padding, centered upright. Clean outlines, 16-bit RPG inventory icon. 40x40 pixels, white background.
+
+crystal dagger
+Pixel art icon of a crystal dagger, short sharp translucent cyan blade, simple crossguard, leather-wrapped grip, small pommel, diagonal bottom-left to top-right. Clean outlines, high quality pixel art, 16-bit RPG inventory icon. Size: 40x40 pixels. White background.
+
+iron broadsword
+Pixel art icon of a broadsword, very broad flat dark-iron blade with fuller, wide heavy crossguard, short grip, diagonal bottom-left to top-right. Clean outlines, high quality pixel art, 16-bit RPG inventory icon. Size: 40x40 pixels. White background.
+
+sharpened staff
+Pixel art icon of a sharpened wooden staff, long straight shaft with a tapered pointed tip, simple worn wood grain, diagonal bottom-left to top-right. Clean outlines, high quality pixel art, 16-bit RPG inventory icon. Size: 40x40 pixels. White background.
