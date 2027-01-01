@@ -17,49 +17,59 @@ class ExplorationState:
         pos_x: float,
         pos_y: float,
         world_map: list | None = None,
+        dir_x: float | None = None,
+        dir_y: float | None = None,
+        cos_tolerance: float = 0.25,
     ) -> bool:
-        """Marks the cell containing (pos_x, pos_y) as visited.
+        """Marks the current cell and facing radius-1 neighbors as visited.
 
-        Returns True if this was a newly discovered cell.
+        Returns True if at least one newly discovered cell was added.
         """
         cx = math.floor(pos_x)
         cy = math.floor(pos_y)
 
-        if world_map:
-            rows = len(world_map)
-            cols = len(world_map[0]) if rows > 0 else 0
-            if cy < 0 or cy >= rows or cx < 0 or cx >= cols:
-                return False
+        rows = len(world_map) if world_map else 0
+        cols = len(world_map[0]) if rows > 0 else 0
 
-        cell = (cx, cy)
-        visited = self.get_visited(level_id)
-        if cell in visited:
+        def in_bounds(col: int, row: int) -> bool:
+            if not world_map:
+                return True
+            return 0 <= row < rows and 0 <= col < cols
+
+        if not in_bounds(cx, cy):
             return False
-        visited.add(cell)
-        return True
 
-    def is_visited(self, level_id: int, col: int, row: int) -> bool:
-        return (col, row) in self.get_visited(level_id)
+        visited = self.get_visited(level_id)
+        added = False
 
-    def to_save_dict(self) -> dict[str, list[list[int]]]:
-        """Serializes per-level visited cells for JSON save files."""
-        return {
-            str(level_id): [[c, r] for c, r in sorted(cells)]
-            for level_id, cells in sorted(self.visited_by_level.items())
-        }
+        current_cell = (cx, cy)
+        if current_cell not in visited:
+            visited.add(current_cell)
+            added = True
 
-    def from_save_dict(self, data: dict | None) -> None:
-        """Restores per-level visited cells from a loaded save dictionary."""
-        self.visited_by_level.clear()
-        if not data:
-            return
-        for level_key, coords in data.items():
-            try:
-                level_id = int(level_key)
-            except (TypeError, ValueError):
-                continue
-            cells: set[tuple[int, int]] = set()
-            for pair in coords or []:
-                if isinstance(pair, (list, tuple)) and len(pair) == 2:
-                    cells.add((int(pair[0]), int(pair[1])))
-            self.visited_by_level[level_id] = cells
+        if dir_x is None or dir_y is None:
+            return added
+
+        facing_len = math.hypot(dir_x, dir_y)
+        if facing_len == 0:
+            return added
+        fdx = dir_x / facing_len
+        fdy = dir_y / facing_len
+
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if dx == 0 and dy == 0:
+                    continue
+                nx, ny = cx + dx, cy + dy
+                if not in_bounds(nx, ny):
+                    continue
+
+                step_len = math.hypot(dx, dy)
+                alignment = (fdx * dx + fdy * dy) / step_len
+                if alignment >= cos_tolerance:
+                    cell = (nx, ny)
+                    if cell not in visited:
+                        visited.add(cell)
+                        added = True
+
+        return added

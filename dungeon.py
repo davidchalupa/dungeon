@@ -846,7 +846,9 @@ def main():
             )
             _check_step_cell_action()
 
-        exploration_state.mark_position(world.level_id, world.pos_x, world.pos_y, world.world_map)
+        exploration_state.mark_position(
+            world.level_id, world.pos_x, world.pos_y, world.world_map, world.dir_x, world.dir_y,
+        )
 
         if can_explore():
             enc_in_combat, enc_opp, world.dir_x, world.dir_y, world.plane_x, world.plane_y, enc_msg = combat.check_enemy_encounters(
