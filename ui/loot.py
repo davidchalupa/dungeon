@@ -151,7 +151,8 @@ def draw_loot_dialog(surface, party_members, selected_hero_index, loot_items,
         pygame.draw.rect(surface, (30, 30, 40), s_rect)
         pygame.draw.rect(surface, (80, 80, 100), s_rect, 1)
 
-        item = hero["inventory"][i]
+        inv = hero.get("inventory") or []
+        item = inv[i] if i < len(inv) else None
         if item is not None:
             icon_box = pygame.Rect(s_rect.x + 3, s_rect.y + 3, 26, 26)
             pygame.draw.rect(surface, (45, 45, 60), icon_box)

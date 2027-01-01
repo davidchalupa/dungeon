@@ -758,6 +758,55 @@ def render_game(display,
         cancel_lbl = font_med.render("[ESC] Cancel", True, (225, 235, 250))
         game_surface.blit(cancel_lbl, cancel_lbl.get_rect(center=ui_state._quit_cancel_rect.center))
 
+    if getattr(ui_state, "startup_save_prompt", False):
+        dim = pygame.Surface((VIRTUAL_WIDTH, VIRTUAL_HEIGHT), pygame.SRCALPHA)
+        dim.fill((0, 0, 0, 185))
+        game_surface.blit(dim, (0, 0))
+
+        box_w, box_h = 500, 185
+        box = pygame.Rect(
+            (VIRTUAL_WIDTH - box_w) // 2,
+            (VIRTUAL_HEIGHT - box_h) // 2 - 20,
+            box_w,
+            box_h,
+        )
+        pygame.draw.rect(game_surface, (18, 20, 34), box)
+        pygame.draw.rect(game_surface, (200, 180, 100), box, 3)
+
+        title_surf = font_title.render("SAVED GAME FOUND", True, (245, 225, 150))
+        game_surface.blit(title_surf, title_surf.get_rect(center=(box.centerx, box.y + 32)))
+
+        desc_surf = font_med.render(
+            "Load saves/slot_1.json or start a new dungeon run?",
+            True,
+            (235, 235, 240),
+        )
+        game_surface.blit(desc_surf, desc_surf.get_rect(center=(box.centerx, box.y + 74)))
+
+        err = getattr(ui_state, "startup_error", None)
+        if err:
+            err_lines = _wrap_status_text(font_med, err, box_w - 40)
+            err_surf = font_med.render(err_lines[0], True, (255, 120, 120))
+            game_surface.blit(err_surf, err_surf.get_rect(center=(box.centerx, box.y + 104)))
+
+        btn_w, btn_h = 195, 40
+        gap = 20
+        start_x = box.centerx - (btn_w * 2 + gap) // 2
+        btn_y = box.bottom - 56
+
+        ui_state._startup_load_rect = pygame.Rect(start_x, btn_y, btn_w, btn_h)
+        ui_state._startup_new_rect = pygame.Rect(start_x + btn_w + gap, btn_y, btn_w, btn_h)
+
+        pygame.draw.rect(game_surface, (30, 90, 48), ui_state._startup_load_rect)
+        pygame.draw.rect(game_surface, (200, 180, 100), ui_state._startup_load_rect, 2)
+        load_lbl = font_med.render("[L] Load Saved Game", True, (240, 255, 240))
+        game_surface.blit(load_lbl, load_lbl.get_rect(center=ui_state._startup_load_rect.center))
+
+        pygame.draw.rect(game_surface, (45, 52, 72), ui_state._startup_new_rect)
+        pygame.draw.rect(game_surface, (140, 165, 210), ui_state._startup_new_rect, 2)
+        new_lbl = font_med.render("[N] New Game", True, (225, 235, 250))
+        game_surface.blit(new_lbl, new_lbl.get_rect(center=ui_state._startup_new_rect.center))
+
     if perf_enabled:
         t1 = time.perf_counter()
         perf_state.record_and_maybe_log(

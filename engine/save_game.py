@@ -13,6 +13,8 @@ SCHEMA_VERSION = 1
 SKIP_HERO_KEYS = {"avatar", "heal_flash"}
 SKIP_ITEM_KEYS = {"icon", "surface"}
 
+INVENTORY_SLOTS = 10
+
 
 def get_save_path(slot: int = DEFAULT_SLOT, saves_dir: Path = SAVES_DIR) -> Path:
     """Returns the JSON save file path for `slot` (extensible for multi-slot)."""
@@ -216,3 +218,163 @@ def save_game(
 
     os.replace(temp_path, target_path)
     return target_path
+
+
+from assets.items import get_item
+
+
+def has_save(slot: int = DEFAULT_SLOT, saves_dir: Path = SAVES_DIR) -> bool:
+    """Returns True if a save file exists for `slot`."""
+    return get_save_path(slot=slot, saves_dir=saves_dir).exists()
+
+
+def _migrate_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """Runs ordered schema migrations up to SCHEMA_VERSION."""
+    version = int(payload.get("schema_version", 1))
+    data = dict(payload)
+
+    # Future example:
+    # if version == 1:
+    #     data = _migrate_v1_to_v2(data)
+    #     version = 2
+
+    data["schema_version"] = max(version, SCHEMA_VERSION)
+    return data
+
+
+def _hydrate_item(saved_item: Any) -> dict[str, Any] | None:
+    if not saved_item:
+        return None
+    if isinstance(saved_item, str):
+        item_id, extra = saved_item, {}
+    elif isinstance(saved_item, dict):
+        item_id = saved_item.get("id") or saved_item.get("item_id") or saved_item.get("name")
+        extra = {k: v for k, v in saved_item.items() if k not in {"id", "item_id"}}
+    else:
+        return None
+
+    if not item_id:
+        return None
+
+    base = get_item(item_id)
+    if isinstance(base, dict):
+        hydrated = dict(base)
+        hydrated.update(extra)
+        hydrated.setdefault("id", item_id)
+        return hydrated
+
+    hydrated = {"id": item_id, "name": str(item_id)}
+    hydrated.update(extra)
+    return hydrated
+
+
+def _hydrate_hero(saved_hero: dict[str, Any]) -> dict[str, Any]:
+    hero = dict(saved_hero)
+
+    raw_skills = hero.get("skills") if isinstance(hero.get("skills"), dict) else {}
+    skills: dict[str, dict[str, Any]] = {
+        "weapon": dict(raw_skills.get("weapon") or {}),
+        "armor": dict(raw_skills.get("armor") or {}),
+        "magic": dict(raw_skills.get("magic") or {}),
+        "misc": dict(raw_skills.get("misc") or {}),
+    }
+    for cat, entries in raw_skills.items():
+        if cat not in skills and isinstance(entries, dict):
+            skills[cat] = dict(entries)
+    hero["skills"] = skills
+
+    hero["stats"] = dict(hero.get("stats") or {})
+    hero["spells"] = list(hero.get("spells") or [])
+    hero["weapon"] = _hydrate_item(hero.get("weapon"))
+    hero["armor"] = _hydrate_item(hero.get("armor"))
+
+    hydrated_inv = [_hydrate_item(slot) for slot in (hero.get("inventory") or [])]
+    if len(hydrated_inv) < INVENTORY_SLOTS:
+        hydrated_inv.extend([None] * (INVENTORY_SLOTS - len(hydrated_inv)))
+    hero["inventory"] = hydrated_inv
+
+    hero["inventory"] = hydrated_inv
+    hero["heal_flash"] = 0
+    return hero
+
+
+def load_game(
+    *,
+    world: Any,
+    party_members: list[dict[str, Any]],
+    party_state: Any,
+    clock_state: Any = None,
+    exploration_state: Any = None,
+    level_state: Any = None,
+    load_level_fn: Any = None,
+    initialize_avatars_fn: Any = None,
+    slot: int = DEFAULT_SLOT,
+    saves_dir: Path = SAVES_DIR,
+) -> dict[str, Any]:
+    """Loads `saves/slot_<slot>.json` and applies state to live game objects."""
+    save_path = get_save_path(slot=slot, saves_dir=saves_dir)
+    with save_path.open("r", encoding="utf-8") as fh:
+        raw_payload = json.load(fh)
+
+    payload = _migrate_payload(raw_payload)
+
+    party_state.gold = payload.get("gold", getattr(party_state, "gold", 0))
+    party_state.food_portions = payload.get(
+        "food_portions", getattr(party_state, "food_portions", 0)
+    )
+
+    clock_data = payload.get("clock")
+    if clock_state is not None and isinstance(clock_data, dict):
+        if hasattr(clock_state, "from_dict"):
+            clock_state.from_dict(clock_data)
+        else:
+            for k, v in clock_data.items():
+                if hasattr(clock_state, k):
+                    setattr(clock_state, k, v)
+
+    levels_data = payload.get("levels") or {}
+    if level_state is not None and hasattr(level_state, "from_save_dict"):
+        normalized_levels = {}
+        for lvl_key, rec in levels_data.items():
+            if not isinstance(rec, dict):
+                continue
+            rec_copy = dict(rec)
+            if not rec_copy.get("chests") and isinstance(rec_copy.get("objects"), dict):
+                rec_copy["chests"] = {
+                    k: v.get("state", v) if isinstance(v, dict) else v
+                    for k, v in rec_copy["objects"].items()
+                    if isinstance(v, dict) and v.get("kind") == "chest"
+                }
+            normalized_levels[lvl_key] = rec_copy
+        level_state.from_save_dict(normalized_levels)
+
+    exploration_data = payload.get("exploration") or {}
+    if exploration_state is not None and hasattr(exploration_state, "from_save_dict"):
+        exploration_state.from_save_dict(exploration_data)
+
+    saved_party = payload.get("party") or []
+    hydrated_party = [_hydrate_hero(h) for h in saved_party]
+    if hydrated_party:
+        party_members[:] = hydrated_party
+    if callable(initialize_avatars_fn):
+        initialize_avatars_fn()
+
+    world_data = payload.get("world") or {}
+    target_level_id = world_data.get("level_id", getattr(world, "level_id", 1))
+    spawn = {
+        "x": float(world_data.get("pos_x", getattr(world, "pos_x", 1.5))),
+        "y": float(world_data.get("pos_y", getattr(world, "pos_y", 1.5))),
+        "dir_x": float(world_data.get("dir_x", -1.0)),
+        "dir_y": float(world_data.get("dir_y", 0.0)),
+    }
+
+    if callable(load_level_fn):
+        load_level_fn(target_level_id, spawn=spawn, level_state=level_state)
+
+    if "plane_x" in world_data and hasattr(world, "plane_x"):
+        world.plane_x = float(world_data["plane_x"])
+    if "plane_y" in world_data and hasattr(world, "plane_y"):
+        world.plane_y = float(world_data["plane_y"])
+
+    party_state.combat_message = f"Loaded save from {save_path.name}."
+    return payload

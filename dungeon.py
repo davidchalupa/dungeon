@@ -34,7 +34,7 @@ from engine.renderer import RENDER_HEIGHT, RENDER_WIDTH, apply_dialog_message
 from ui.common import get_virtual_mouse_pos_from_raw
 from engine.exploration_state import ExplorationState
 from engine.level_state import LevelStateTracker
-from engine.save_game import DEFAULT_SLOT, save_game
+from engine.save_game import DEFAULT_SLOT, has_save, load_game, save_game
 
 
 # ==========================================
@@ -497,10 +497,64 @@ def _save_and_quit() -> bool:
         return False
 
 
+def _load_level_for_save(level_id, spawn=None, level_state=None):
+    load_level(
+        world,
+        combat_state,
+        party_state,
+        level_id,
+        spawn=spawn,
+        level_state=level_state,
+    )
+
+
+def _load_saved_game_on_startup():
+    try:
+        load_game(
+            world=world,
+            party_members=party_members,
+            party_state=party_state,
+            clock_state=clock_state,
+            exploration_state=exploration_state,
+            level_state=level_state,
+            load_level_fn=_load_level_for_save,
+            initialize_avatars_fn=initialize_hero_avatars,
+            slot=DEFAULT_SLOT,
+        )
+        exploration_state.mark_position(
+            world.level_id,
+            world.pos_x,
+            world.pos_y,
+            world.world_map,
+            world.dir_x,
+            world.dir_y,
+        )
+        ui_state.startup_save_prompt = False
+        ui_state.startup_error = None
+    except Exception as exc:
+        ui_state.startup_error = f"Load failed: {exc}"
+
+
+def _start_new_game_on_startup():
+    ui_state.startup_save_prompt = False
+    ui_state.startup_error = None
+
+
 # ==========================================
 # INPUT & TURN PROGRESSION
 # ==========================================
 def handle_mouse_click(event):
+    if getattr(ui_state, "startup_save_prompt", False):
+        mouse_pos = get_virtual_mouse_pos_from_raw(event.pos, display.window.get_size())
+        load_rect = getattr(ui_state, "_startup_load_rect", None)
+        new_rect = getattr(ui_state, "_startup_new_rect", None)
+
+        if load_rect and load_rect.collidepoint(mouse_pos):
+            _load_saved_game_on_startup()
+        elif new_rect and new_rect.collidepoint(mouse_pos):
+            _start_new_game_on_startup()
+        return
+
     if ui_state.pending_quit:
         mouse_pos = get_virtual_mouse_pos_from_raw(event.pos, display.window.get_size())
 
@@ -581,6 +635,13 @@ def handle_keydown(event, current_actor):
             display.window = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
         else:
             display.window = pygame.display.set_mode((INIT_WIDTH, INIT_HEIGHT), pygame.RESIZABLE)
+        return True
+
+    if getattr(ui_state, "startup_save_prompt", False):
+        if event.key == pygame.K_l:
+            _load_saved_game_on_startup()
+        elif event.key == pygame.K_n:
+            _start_new_game_on_startup()
         return True
 
     if ui_state.pending_quit:
@@ -802,6 +863,7 @@ def can_explore():
         and not ui_state.training_hall_visible
         and not ui_state.loot_visible
         and not ui_state.pending_quit
+        and not getattr(ui_state, "startup_save_prompt", False)
     )
 
 
@@ -820,6 +882,9 @@ def _check_step_cell_action():
 # MAIN GAME LOOP
 # ==========================================
 def main():
+    ui_state.startup_save_prompt = has_save(DEFAULT_SLOT)
+    ui_state.startup_error = None
+
     running = True
     log_interval_s = 0.5
     spike_threshold_ms = 33.3
