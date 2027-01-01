@@ -200,9 +200,11 @@ RAW_LEVELS: dict[int, dict] = load_levels_from_dir()
 def _expand_opponents(opponent_list):
     """Merges shorthand opponent data with global stats."""
     expanded = []
-    for opp in opponent_list:
+    for idx, opp in enumerate(opponent_list):
         full_opp = dict(ENEMY_STATS[opp["type"]])
         full_opp.update({k: v for k, v in opp.items() if k != "type"})
+        full_opp["type"] = opp["type"]
+        full_opp["spawn_key"] = f"{opp['type']}#{idx}@{round(float(opp['x']), 2)}:{round(float(opp['y']), 2)}"
         if "alive" not in full_opp:
             full_opp["alive"] = True
         expanded.append(full_opp)
@@ -240,7 +242,14 @@ def _apply_orientation(world, dir_x: float, dir_y: float):
     world.plane_y = -dir_x * plane_scale
 
 
-def load_level(world, combat_state, party_state, level_id, spawn: dict | None = None):
+def load_level(
+    world,
+    combat_state,
+    party_state,
+    level_id,
+    spawn: dict | None = None,
+    level_state=None,
+):
     raw_level = RAW_LEVELS[level_id]
     compiled = compile_level(raw_level)
     world_map = compiled["world_map"]
@@ -283,6 +292,10 @@ def load_level(world, combat_state, party_state, level_id, spawn: dict | None = 
 
     world.opponents = _expand_opponents(compiled["opponents"])
     world.chests = _expand_chests(compiled["chests"])
+    if level_state is not None:
+        level_state.sync_opponents(level_id, world.opponents)
+        level_state.sync_chests(level_id, world.chests)
+
     movement.SOLID_GRID = world.solid_grid
     movement.CHEST_COLLIDERS = [(c["x"], c["y"]) for c in world.chests]
 

@@ -33,6 +33,7 @@ from engine.movement import handle_player_movement
 from engine.renderer import RENDER_HEIGHT, RENDER_WIDTH, apply_dialog_message
 from ui.common import get_virtual_mouse_pos_from_raw
 from engine.exploration_state import ExplorationState
+from engine.level_state import LevelStateTracker
 
 
 # ==========================================
@@ -178,7 +179,8 @@ perf_state = PerfWindowState()
 clock_state = ClockState()
 exploration_state = ExplorationState()
 
-load_level(world, combat_state, party_state, world.level_id)
+level_state = LevelStateTracker()
+load_level(world, combat_state, party_state, world.level_id, level_state=level_state)
 exploration_state.mark_position(world.level_id, world.pos_x, world.pos_y, world.world_map)
 
 
@@ -236,7 +238,22 @@ def _execute_cell_action(action: dict) -> bool:
 
         if target_id in RAW_LEVELS:
             spawn = action.get("spawn")
-            load_level(world, combat_state, party_state, target_id, spawn=spawn)
+            load_level(
+                world,
+                combat_state,
+                party_state,
+                target_id,
+                spawn=spawn,
+                level_state=level_state,
+            )
+            exploration_state.mark_position(
+                world.level_id,
+                world.pos_x,
+                world.pos_y,
+                world.world_map,
+                world.dir_x,
+                world.dir_y,
+            )
             level_name = (world.level_data or {}).get("name", f"Level {target_id}")
             party_state.combat_message = f"Entered {level_name}."
             return True
@@ -263,6 +280,8 @@ def _trigger_enemy_drop(opponent):
 def handle_enemy_defeated(hero, opponent, action_summary):
     """Marks opponent defeated, awards EXP, rolls drop, and ends combat."""
     opponent["alive"] = False
+    opponent["hp"] = 0
+    level_state.record_opponent(world.level_id, opponent)
     exp_reward = opponent.get("exp_reward", 250)
     msg_suffix = combat.award_party_exp(exp_reward)
     drop_suffix = _trigger_enemy_drop(opponent)
@@ -388,6 +407,7 @@ def open_nearby_chest():
             ui_state.loot_items = list(chest["items"])
             ui_state.loot_source_name = "Treasure Chest"
             ui_state.loot_visible = True
+            level_state.record_chest(world.level_id, chest)
             party_state.combat_message = f"You open the chest and find {chest['gold']} gold!"
             return True
     return False
@@ -719,7 +739,7 @@ def handle_keydown(event, current_actor):
                 pygame.K_F7: 7,
             }
             if event.key in level_keys:
-                load_level(world, combat_state, party_state, level_keys[event.key])
+                load_level(world, combat_state, party_state, level_keys[event.key], level_state=level_state)
             elif event.key == pygame.K_ESCAPE:
                 ui_state.pending_quit = True
                 party_state.combat_message = "Press [Y] to Quit or [N] to Cancel."
