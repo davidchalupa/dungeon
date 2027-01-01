@@ -34,6 +34,7 @@ from engine.renderer import RENDER_HEIGHT, RENDER_WIDTH, apply_dialog_message
 from ui.common import get_virtual_mouse_pos_from_raw
 from engine.exploration_state import ExplorationState
 from engine.level_state import LevelStateTracker
+from engine.save_game import DEFAULT_SLOT, save_game
 
 
 # ==========================================
@@ -182,32 +183,6 @@ exploration_state = ExplorationState()
 level_state = LevelStateTracker()
 load_level(world, combat_state, party_state, world.level_id, level_state=level_state)
 exploration_state.mark_position(world.level_id, world.pos_x, world.pos_y, world.world_map)
-
-
-def _update_quit_dialog_button_positions():
-    """Updates button rect positions when pending_quit is active."""
-    if ui_state.pending_quit:
-        box_w, box_h = 420, 160
-        quit_box = pygame.Rect(
-            (VIRTUAL_WIDTH - box_w) // 2,
-            (VIRTUAL_HEIGHT - box_h) // 2 - 35,
-            box_w,
-            box_h
-        )
-
-        btn_w, btn_h = 145, 36
-        ui_state._quit_yes_rect = pygame.Rect(
-            quit_box.centerx - btn_w - 15,
-            quit_box.bottom - 52,
-            btn_w,
-            btn_h
-        )
-        ui_state._quit_no_rect = pygame.Rect(
-            quit_box.centerx + 15,
-            quit_box.bottom - 52,
-            btn_w,
-            btn_h
-        )
 
 
 def _execute_cell_action(action: dict) -> bool:
@@ -501,6 +476,27 @@ def present_scaled_surface(target_window, source_surface):
     target_window.blit(scaled_output, viewport.topleft)
 
 
+def _save_and_quit() -> bool:
+    """Saves slot 1 and returns True to exit, or records an error and stays open."""
+    try:
+        path = save_game(
+            world=world,
+            party_members=party_members,
+            party_state=party_state,
+            clock_state=clock_state,
+            exploration_state=exploration_state,
+            level_state=level_state,
+            slot=DEFAULT_SLOT,
+        )
+        ui_state.quit_error = None
+        party_state.combat_message = f"Saved to {path.name}."
+        return True
+    except Exception as exc:
+        ui_state.quit_error = f"Save failed: {exc}"
+        party_state.combat_message = ui_state.quit_error
+        return False
+
+
 # ==========================================
 # INPUT & TURN PROGRESSION
 # ==========================================
@@ -508,15 +504,22 @@ def handle_mouse_click(event):
     if ui_state.pending_quit:
         mouse_pos = get_virtual_mouse_pos_from_raw(event.pos, display.window.get_size())
 
-        if ui_state._quit_yes_rect.collidepoint(mouse_pos):
-            import sys
-            pygame.quit()
-            sys.exit(0)
+        save_rect = getattr(ui_state, "_quit_save_rect", None)
+        no_save_rect = getattr(ui_state, "_quit_no_save_rect", None)
+        cancel_rect = getattr(ui_state, "_quit_cancel_rect", None)
 
-        elif ui_state._quit_no_rect.collidepoint(mouse_pos):
+        if save_rect and save_rect.collidepoint(mouse_pos):
+            if _save_and_quit():
+                pygame.event.post(pygame.event.Event(pygame.QUIT))
+        elif no_save_rect and no_save_rect.collidepoint(mouse_pos):
             ui_state.pending_quit = False
+            ui_state.quit_error = None
+            pygame.event.post(pygame.event.Event(pygame.QUIT))
+        elif cancel_rect and cancel_rect.collidepoint(mouse_pos):
+            ui_state.pending_quit = False
+            ui_state.quit_error = None
             party_state.combat_message = "Quit cancelled."
-        return  # Exit early if quit dialog button clicked
+        return
 
     if ui_state.resting_confirmation:
         mouse_pos = get_virtual_mouse_pos_from_raw(event.pos, display.window.get_size())
@@ -581,14 +584,16 @@ def handle_keydown(event, current_actor):
         return True
 
     if ui_state.pending_quit:
-        if event.key == pygame.K_y:
-            import sys
-            pygame.quit()
-            sys.exit(0)
-        elif event.key in (pygame.K_n, pygame.K_ESCAPE):
+        if event.key == pygame.K_s:
+            return not _save_and_quit()
+        if event.key == pygame.K_q:
+            ui_state.quit_error = None
+            return False
+        if event.key == pygame.K_ESCAPE:
             ui_state.pending_quit = False
+            ui_state.quit_error = None
             party_state.combat_message = "Quit cancelled."
-        return True  # Don't process other keys while waiting for confirmation
+        return True
 
     if ui_state.resting_confirmation:
         if event.key == pygame.K_y:
@@ -742,8 +747,9 @@ def handle_keydown(event, current_actor):
                 load_level(world, combat_state, party_state, level_keys[event.key], level_state=level_state)
             elif event.key == pygame.K_ESCAPE:
                 ui_state.pending_quit = True
-                party_state.combat_message = "Press [Y] to Quit or [N] to Cancel."
-                return True  # Don't quit yet, let the confirmation handle it
+                ui_state.quit_error = None
+                party_state.combat_message = "[S] Save & Quit  |  [Q] Quit  |  [ESC] Cancel"
+                return True
 
     return True
 
@@ -880,8 +886,6 @@ def main():
                 combat_state.current_opponent = enc_opp
                 party_state.combat_message = enc_msg
                 combat.start_combat_round(combat_state.current_opponent)
-
-        _update_quit_dialog_button_positions()
 
         gc_pause_ms = 0.0
         gc_was_enabled = gc.isenabled()

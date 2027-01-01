@@ -690,72 +690,73 @@ def render_game(display,
         party_state.combat_message = apply_dialog_message(party_state.combat_message, hall_msg)
 
     if ui_state.pending_quit:
-        # Semi-transparent dark overlay (like shop confirmation)
         dim = pygame.Surface((VIRTUAL_WIDTH, VIRTUAL_HEIGHT), pygame.SRCALPHA)
         dim.fill((0, 0, 0, 140))
         game_surface.blit(dim, (0, 0))
 
-        box_w, box_h = 420, 160
+        box_w, box_h = 540, 180
         quit_box = pygame.Rect(
             (VIRTUAL_WIDTH - box_w) // 2,
             (VIRTUAL_HEIGHT - box_h) // 2 - 35,
             box_w,
-            box_h
+            box_h,
         )
 
-        # Colored border matching danger theme (red-orange like sell confirmation)
         pygame.draw.rect(game_surface, (18, 20, 34), quit_box)
         pygame.draw.rect(game_surface, (220, 80, 75), quit_box, 3)
 
-        # Title text - larger and centered at top
-        title_text = "QUIT GAME?"
-        title_color = (255, 150, 140)
-        title_surf = font_title.render(title_text, True, title_color)
+        title_surf = font_title.render("QUIT GAME?", True, (255, 150, 140))
         game_surface.blit(
             title_surf,
-            title_surf.get_rect(center=(quit_box.centerx, quit_box.y + 30))
+            title_surf.get_rect(center=(quit_box.centerx, quit_box.y + 30)),
         )
 
-        # Description text - left-aligned with icon placeholder space
-        desc_text = "Are you sure you want to exit the game?"
-        desc_color = (240, 235, 230)
-        desc_surf = font_med.render(desc_text, True, desc_color)
+        desc_surf = font_med.render(
+            "Save progress to saves/slot_1.json before exiting?",
+            True,
+            (240, 235, 230),
+        )
         game_surface.blit(
             desc_surf,
-            desc_surf.get_rect(midleft=(quit_box.x + 40, quit_box.y + 70))
+            desc_surf.get_rect(center=(quit_box.centerx, quit_box.y + 72)),
         )
 
-        # Two distinct buttons at bottom - EXACT shop positioning
-        btn_w, btn_h = 145, 36
+        quit_error = getattr(ui_state, "quit_error", None)
+        if quit_error:
+            err_lines = _wrap_status_text(font_med, quit_error, box_w - 40)
+            err_surf = font_med.render(err_lines[0], True, (255, 120, 120))
+            game_surface.blit(
+                err_surf,
+                err_surf.get_rect(center=(quit_box.centerx, quit_box.y + 102)),
+            )
 
-        confirm_yes_rect = pygame.Rect(
-            quit_box.centerx - btn_w - 15,
-            quit_box.bottom - 52,
-            btn_w,
-            btn_h
-        )
+        btn_w, btn_h = 156, 38
+        gap = 14
+        total_w = btn_w * 3 + gap * 2
+        start_x = quit_box.centerx - total_w // 2
+        btn_y = quit_box.bottom - 54
 
-        confirm_no_rect = pygame.Rect(
-            quit_box.centerx + 15,
-            quit_box.bottom - 52,
-            btn_w,
-            btn_h
-        )
+        ui_state._quit_save_rect = pygame.Rect(start_x, btn_y, btn_w, btn_h)
+        ui_state._quit_no_save_rect = pygame.Rect(start_x + btn_w + gap, btn_y, btn_w, btn_h)
+        ui_state._quit_cancel_rect = pygame.Rect(start_x + (btn_w + gap) * 2, btn_y, btn_w, btn_h)
 
-        # Button backgrounds (no hover detection yet)
-        pygame.draw.rect(game_surface, (30, 90, 48), confirm_yes_rect)
-        pygame.draw.rect(game_surface, (200, 180, 100), confirm_yes_rect, 2)
+        # [S] Save & Quit
+        pygame.draw.rect(game_surface, (30, 90, 48), ui_state._quit_save_rect)
+        pygame.draw.rect(game_surface, (200, 180, 100), ui_state._quit_save_rect, 2)
+        save_lbl = font_med.render("[S] Save & Quit", True, (240, 255, 240))
+        game_surface.blit(save_lbl, save_lbl.get_rect(center=ui_state._quit_save_rect.center))
 
-        yes_text = "[Y] Yes, Quit"
-        yes_lbl = font_med.render(yes_text, True, (240, 255, 240))
-        game_surface.blit(yes_lbl, yes_lbl.get_rect(center=confirm_yes_rect.center))
+        # [Q] Quit without saving
+        pygame.draw.rect(game_surface, (95, 35, 35), ui_state._quit_no_save_rect)
+        pygame.draw.rect(game_surface, (220, 110, 110), ui_state._quit_no_save_rect, 2)
+        no_save_lbl = font_med.render("[Q] Quit", True, (255, 235, 235))
+        game_surface.blit(no_save_lbl, no_save_lbl.get_rect(center=ui_state._quit_no_save_rect.center))
 
-        pygame.draw.rect(game_surface, (95, 35, 35), confirm_no_rect)
-        pygame.draw.rect(game_surface, (220, 110, 110), confirm_no_rect, 2)
-
-        no_text = "[N / ESC] Cancel"
-        no_lbl = font_med.render(no_text, True, (255, 235, 235))
-        game_surface.blit(no_lbl, no_lbl.get_rect(center=confirm_no_rect.center))
+        # [ESC] Cancel
+        pygame.draw.rect(game_surface, (45, 52, 72), ui_state._quit_cancel_rect)
+        pygame.draw.rect(game_surface, (140, 165, 210), ui_state._quit_cancel_rect, 2)
+        cancel_lbl = font_med.render("[ESC] Cancel", True, (225, 235, 250))
+        game_surface.blit(cancel_lbl, cancel_lbl.get_rect(center=ui_state._quit_cancel_rect.center))
 
     if perf_enabled:
         t1 = time.perf_counter()
