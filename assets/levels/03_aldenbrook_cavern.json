@@ -65,7 +65,8 @@
       "y": 2.5,
       "gold_range": [200, 300],
       "item_count": 3,
-      "item_pool": null
+      "item_level": 1,
+      "allow_duplicates": false
     }
   ]
 }

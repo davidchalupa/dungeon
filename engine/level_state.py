@@ -96,8 +96,11 @@ class LevelStateTracker:
                 chest["open"] = bool(saved.get("open", False))
                 if "gold" in saved:
                     chest["gold"] = saved["gold"]
-                if "items" in saved:
-                    chest["items"] = [dict(it) for it in saved["items"]]
+                saved_items = saved.get("items")
+                if saved_items:
+                    chest["items"] = [dict(it) for it in saved_items]
+                elif chest["open"]:
+                    chest["items"] = []
             else:
                 record.chests[key] = {
                     "open": bool(chest.get("open", False)),
@@ -120,7 +123,7 @@ class LevelStateTracker:
             for level_id, rec in sorted(self.levels.items())
         }
 
-    def from_save_dict(self, data: dict | None) -> None:
+    def from_save_dict(self, data: dict | None, item_hydrator=None) -> None:
         self.levels.clear()
         if not data:
             return
@@ -129,4 +132,13 @@ class LevelStateTracker:
                 level_id = int(raw_id)
             except (TypeError, ValueError):
                 continue
-            self.levels[level_id] = LevelRecord.from_dict(rec_data)
+            rec = LevelRecord.from_dict(rec_data)
+            if callable(item_hydrator):
+                for chest_rec in rec.chests.values():
+                    if isinstance(chest_rec, dict) and isinstance(chest_rec.get("items"), list):
+                        chest_rec["items"] = [
+                            hydrated
+                            for it in chest_rec["items"]
+                            if (hydrated := item_hydrator(it)) is not None
+                        ]
+            self.levels[level_id] = rec

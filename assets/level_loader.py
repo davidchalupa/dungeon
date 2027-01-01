@@ -8,6 +8,7 @@ import random
 
 from assets import cell_types
 from assets.cell_types import CellSpec, parse_legend
+from assets.items import roll_chest_loot
 from engine.floor_and_sky import build_floor_luts, surface_to_array
 from engine.textures.floor_textures import FLOOR_TEXTURES
 from assets.enemies import ENEMY_STATS
@@ -15,6 +16,7 @@ from assets.items import ITEMS, get_item
 
 import engine.combat as combat
 import engine.movement as movement
+
 
 LEVELS_DIR = Path(__file__).resolve().parent / "levels"
 
@@ -215,15 +217,35 @@ def _expand_chests(chest_list):
     """Fills chest shorthand with randomized gold and items at level load."""
     expanded = []
     for chest in chest_list:
-        pool = chest.get("item_pool") or list(ITEMS.keys())
-        count = min(chest.get("item_count", 3), len(pool))
-        expanded.append({
+        count = int(chest.get("item_count", 3))
+        item_level = chest.get("item_level")
+        item_levels = chest.get("item_levels")
+        allowed_types = chest.get("allowed_types")
+        allow_duplicates = chest.get("allow_duplicates", False)
+
+        if item_level is not None or item_levels is not None:
+            items = roll_chest_loot({
+                "item_count": count,
+                "item_level": item_level if item_level is not None else 1,
+                "item_levels": item_levels,
+                "allowed_types": allowed_types,
+                "allow_duplicates": allow_duplicates,
+            })
+        else:
+            pool = chest.get("item_pool") or list(ITEMS.keys())
+            pick_count = min(count, len(pool))
+            items = [get_item(item_id) for item_id in random.sample(pool, pick_count)]
+
+        entry = {
             "x": chest["x"],
             "y": chest["y"],
             "gold": random.randint(*chest.get("gold_range", (0, 0))),
-            "items": [get_item(item_id) for item_id in random.sample(pool, count)],
+            "items": items,
             "open": False,
-        })
+        }
+        if "spawn_key" in chest:
+            entry["spawn_key"] = chest["spawn_key"]
+        expanded.append(entry)
     return expanded
 
 

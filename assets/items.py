@@ -1,3 +1,4 @@
+import random
 import pygame
 
 
@@ -7,6 +8,9 @@ import pygame
 ITEMS = {
     "crude_sword": {
         "name": "Crude sword",
+        "type": "weapon",
+        "level": 1,
+        "two_handed": False,
         "min_atk": 4,
         "max_atk": 8,
         "allowed_classes": ["Warrior", "Ranger"],  # W, R
@@ -15,6 +19,9 @@ ITEMS = {
     },
     "longsword": {
         "name": "Longsword",
+        "type": "weapon",
+        "level": 1,
+        "two_handed": False,
         "min_atk": 6,
         "max_atk": 10,
         "allowed_classes": ["Warrior", "Ranger"],  # W, R
@@ -24,6 +31,7 @@ ITEMS = {
     "iron_broadsword": {
         "name": "Iron broadsword",
         "type": "weapon",
+        "level": 2,
         "two_handed": False,
         "min_atk": 9,
         "max_atk": 14,
@@ -33,6 +41,9 @@ ITEMS = {
     },
     "dagger": {
         "name": "Dagger",
+        "type": "weapon",
+        "level": 1,
+        "two_handed": False,
         "min_atk": 2,
         "max_atk": 4,
         "allowed_classes": ["Warrior", "Ranger", "Mage"],  # W, R, M (All)
@@ -41,6 +52,9 @@ ITEMS = {
     },
     "stiletto": {
         "name": "Stiletto",
+        "type": "weapon",
+        "level": 1,
+        "two_handed": False,
         "min_atk": 2,
         "max_atk": 8,
         "allowed_classes": ["Warrior", "Ranger", "Mage"],  # W, R, M (All)
@@ -50,6 +64,7 @@ ITEMS = {
     "crystal_dagger": {
         "name": "Crystal dagger",
         "type": "weapon",
+        "level": 2,
         "two_handed": False,
         "min_atk": 5,
         "max_atk": 9,
@@ -59,6 +74,8 @@ ITEMS = {
     },
     "leather_armor": {
         "name": "Leather Armor",
+        "type": "armor",
+        "level": 1,
         "min_def": 2,
         "max_def": 3,
         "allowed_classes": ["Warrior", "Ranger", "Mage"],  # W, R, M (All)
@@ -67,6 +84,8 @@ ITEMS = {
     },
     "scale_armor": {
         "name": "Scale Armor",
+        "type": "armor",
+        "level": 1,
         "min_def": 3,
         "max_def": 5,
         "allowed_classes": ["Warrior", "Ranger"],  # W, R
@@ -76,6 +95,7 @@ ITEMS = {
     "steel_scale_armor": {
         "name": "Steel Scale Armor",
         "type": "armor",
+        "level": 2,
         "min_def": 5,
         "max_def": 7,
         "allowed_classes": ["Warrior", "Ranger"],  # W, R
@@ -85,6 +105,7 @@ ITEMS = {
     "bronze_ring": {
         "name": "Bronze Ring",
         "type": "ring",
+        "level": 1,
         "allowed_classes": ["Warrior", "Ranger", "Mage"],  # All classes
         "path": "images/bronzering.png",
         "price": 50,
@@ -92,6 +113,7 @@ ITEMS = {
     "small_shield": {
         "name": "Small shield",
         "type": "shield",
+        "level": 1,
         "min_def": 1,
         "max_def": 2,
         "allowed_classes": ["Warrior"],  # W only
@@ -101,6 +123,7 @@ ITEMS = {
     "bardiche": {
         "name": "Bardiche",
         "type": "weapon",
+        "level": 1,
         "two_handed": True,
         "min_atk": 6,
         "max_atk": 16,
@@ -111,6 +134,7 @@ ITEMS = {
     "hand_axe": {
         "name": "Hand axe",
         "type": "weapon",
+        "level": 1,
         "two_handed": False,
         "min_atk": 7,
         "max_atk": 10,
@@ -121,6 +145,7 @@ ITEMS = {
     "broad_axe": {
         "name": "Broad axe",
         "type": "weapon",
+        "level": 2,
         "two_handed": False,
         "min_atk": 9,
         "max_atk": 13,
@@ -131,6 +156,7 @@ ITEMS = {
     "nunchaku": {
         "name": "Nunchaku",
         "type": "weapon",
+        "level": 1,
         "two_handed": True,
         "min_atk": 4,
         "max_atk": 12,
@@ -141,6 +167,7 @@ ITEMS = {
     "sharpened_staff": {
         "name": "Sharpened staff",
         "type": "weapon",
+        "level": 1,
         "two_handed": True,
         "min_atk": 2,
         "max_atk": 10,
@@ -151,6 +178,7 @@ ITEMS = {
     "healing_potion": {
         "name": "Healing potion",
         "type": "potion",
+        "level": 1,
         "heal": 10,
         "allowed_classes": ["Warrior", "Ranger", "Mage"],
         "path": "images/healing-potion.png",
@@ -159,6 +187,7 @@ ITEMS = {
     "mana_potion": {
         "name": "Mana potion",
         "type": "potion",
+        "level": 1,
         "mana": 10,
         "allowed_classes": ["Warrior", "Ranger", "Mage"],
         "path": "images/mana-potion.png",
@@ -167,6 +196,7 @@ ITEMS = {
     "poison-antidote": {
         "name": "Poison antidote",
         "type": "potion",
+        "level": 1,
         "allowed_classes": ["Warrior", "Ranger", "Mage"],
         "path": "images/poison-antidote.png",
         "price": 50,
@@ -185,6 +215,55 @@ def get_item(item_id: str) -> dict:
     item = ITEMS[item_id].copy()
     item["id"] = item_id
     return item
+
+
+def get_items_by_level(level: int, item_type: str | None = None) -> list[str]:
+    """Returns item IDs matching `level` (and optional `type`)."""
+    return [
+        item_id
+        for item_id, data in ITEMS.items()
+        if data.get("level") == level
+        and (item_type is None or data.get("type") == item_type)
+    ]
+
+
+def roll_chest_loot(
+    chest_cfg: dict,
+    rng: random.Random | None = None,
+) -> list[dict]:
+    """Generates loot items from a per-chest config dict.
+
+    Expected keys:
+      - `item_count`: int (number of items to roll)
+      - `item_level`: int (default level for all items in this chest)
+      - optional `item_levels`: list[int] (per-slot override if you want mixed tiers)
+      - optional `allowed_types`: list[str] (e.g. ["weapon", "armor", "potion"])
+      - optional `allow_duplicates`: bool (default True)
+    """
+    rand = rng if rng is not None else random
+    count = max(0, int(chest_cfg.get("item_count", 1)))
+    default_level = int(chest_cfg.get("item_level", 1))
+    slot_levels = chest_cfg.get("item_levels") or []
+    allowed_types = chest_cfg.get("allowed_types")
+
+    picked_ids: list[str] = []
+    for i in range(count):
+        lvl = int(slot_levels[i]) if i < len(slot_levels) else default_level
+        pool = [
+            item_id
+            for item_id, data in ITEMS.items()
+            if data.get("level") == lvl
+            and (allowed_types is None or data.get("type") in allowed_types)
+        ]
+        if not pool:
+            continue
+        if not chest_cfg.get("allow_duplicates", True):
+            remaining = [iid for iid in pool if iid not in picked_ids]
+            if remaining:
+                pool = remaining
+        picked_ids.append(rand.choice(pool))
+
+    return [get_item(item_id) for item_id in picked_ids]
 
 
 def get_item_icon(item: dict) -> pygame.Surface:
