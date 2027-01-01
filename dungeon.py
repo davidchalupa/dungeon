@@ -26,7 +26,7 @@ from ui.common import (
     initialize_fonts,
     check_party_portrait_click,
 )
-from ui.shop import handle_shop_key
+from ui.shop import handle_shop_key, export_shop_stocks, load_shop_stocks
 from ui.loot import handle_loot_key
 from ui.training_hall import handle_training_hall_key
 from engine.movement import handle_player_movement
@@ -486,6 +486,7 @@ def _save_and_quit() -> bool:
             clock_state=clock_state,
             exploration_state=exploration_state,
             level_state=level_state,
+            shops_data=export_shop_stocks(),
             slot=DEFAULT_SLOT,
         )
         ui_state.quit_error = None
@@ -517,6 +518,7 @@ def _load_saved_game_on_startup():
             clock_state=clock_state,
             exploration_state=exploration_state,
             level_state=level_state,
+            load_shops_fn=load_shop_stocks,
             load_level_fn=_load_level_for_save,
             initialize_avatars_fn=initialize_hero_avatars,
             slot=DEFAULT_SLOT,

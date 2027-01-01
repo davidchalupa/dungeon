@@ -6,6 +6,8 @@ from typing import Any
 
 import pygame
 
+from assets.items import get_item
+
 SAVES_DIR = Path(__file__).resolve().parent.parent / "saves"
 DEFAULT_SLOT = 1
 SCHEMA_VERSION = 1
@@ -22,6 +24,22 @@ def get_save_path(slot: int = DEFAULT_SLOT, saves_dir: Path = SAVES_DIR) -> Path
     if slot_num < 1:
         raise ValueError(f"Save slot must be >= 1, got {slot!r}")
     return saves_dir / f"slot_{slot_num}.json"
+
+
+def _sanitize_json_value(value: Any) -> Any:
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, pygame.Surface):
+        return None
+    if isinstance(value, dict):
+        return {
+            str(k): _sanitize_json_value(v)
+            for k, v in value.items()
+            if not isinstance(v, pygame.Surface)
+        }
+    if isinstance(value, (list, tuple)):
+        return [_sanitize_json_value(v) for v in value]
+    return str(value)
 
 
 def _item_to_save_data(item: Any) -> dict[str, Any] | None:
@@ -46,20 +64,28 @@ def _item_to_save_data(item: Any) -> dict[str, Any] | None:
     return data
 
 
-def _sanitize_json_value(value: Any) -> Any:
-    if value is None or isinstance(value, (bool, int, float, str)):
-        return value
-    if isinstance(value, pygame.Surface):
-        return None
-    if isinstance(value, dict):
-        return {
-            str(k): _sanitize_json_value(v)
-            for k, v in value.items()
-            if not isinstance(v, pygame.Surface)
-        }
-    if isinstance(value, (list, tuple)):
-        return [_sanitize_json_value(v) for v in value]
-    return str(value)
+def _sanitize_shops_data(shops_data: Any) -> dict[str, list[dict[str, Any]]]:
+    if not isinstance(shops_data, dict):
+        return {}
+    clean: dict[str, list[dict[str, Any]]] = {}
+    for shop_id, slots in shops_data.items():
+        if not isinstance(slots, list):
+            continue
+        clean_slots: list[dict[str, Any]] = []
+        for slot in slots:
+            if not isinstance(slot, dict):
+                continue
+            item_id = slot.get("item_id")
+            if not item_id:
+                continue
+            try:
+                qty = int(slot.get("qty", 0))
+            except (TypeError, ValueError):
+                continue
+            if qty > 0:
+                clean_slots.append({"item_id": str(item_id), "qty": qty})
+        clean[str(shop_id)] = clean_slots
+    return clean
 
 
 def serialize_hero(hero: dict[str, Any]) -> dict[str, Any]:
@@ -103,7 +129,6 @@ def serialize_hero(hero: dict[str, Any]) -> dict[str, Any]:
         "inventory": inventory,
     }
 
-    # Preserve any extra custom hero fields while stripping runtime surfaces/flags
     for k, v in hero.items():
         if k in payload or k in SKIP_HERO_KEYS:
             continue
@@ -132,7 +157,6 @@ def serialize_level_state(level_state: Any) -> dict[str, Any]:
         rec.setdefault("visited", False)
         rec.setdefault("opponents", {})
         rec.setdefault("objects", {})
-        # Keep backward-compatible chest entries if present in memory records
         if "chests" in rec and not rec["objects"]:
             rec["objects"] = {
                 f"chest:{k}": {"kind": "chest", "state": v}
@@ -149,6 +173,7 @@ def build_save_payload(
     clock_state: Any = None,
     exploration_state: Any = None,
     level_state: Any = None,
+    shops_data: dict[str, list[dict[str, Any]]] | None = None,
     slot: int = DEFAULT_SLOT,
 ) -> dict[str, Any]:
     """Builds the full versioned save dictionary."""
@@ -182,6 +207,7 @@ def build_save_payload(
         "party": [serialize_hero(h) for h in party_members],
         "exploration": exploration_data,
         "levels": serialize_level_state(level_state),
+        "shops": _sanitize_shops_data(shops_data),
     }
 
 
@@ -193,6 +219,7 @@ def save_game(
     clock_state: Any = None,
     exploration_state: Any = None,
     level_state: Any = None,
+    shops_data: dict[str, list[dict[str, Any]]] | None = None,
     slot: int = DEFAULT_SLOT,
     saves_dir: Path = SAVES_DIR,
 ) -> Path:
@@ -208,19 +235,25 @@ def save_game(
         clock_state=clock_state,
         exploration_state=exploration_state,
         level_state=level_state,
+        shops_data=shops_data,
         slot=slot,
     )
 
-    with temp_path.open("w", encoding="utf-8") as fh:
-        json.dump(payload, fh, indent=2, ensure_ascii=False)
-        fh.flush()
-        os.fsync(fh.fileno())
+    try:
+        with temp_path.open("w", encoding="utf-8") as fh:
+            json.dump(payload, fh, indent=2, ensure_ascii=False)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(temp_path, target_path)
+    except Exception:
+        if temp_path.exists():
+            try:
+                temp_path.unlink()
+            except OSError:
+                pass
+        raise
 
-    os.replace(temp_path, target_path)
     return target_path
-
-
-from assets.items import get_item
 
 
 def has_save(slot: int = DEFAULT_SLOT, saves_dir: Path = SAVES_DIR) -> bool:
@@ -233,10 +266,8 @@ def _migrate_payload(payload: dict[str, Any]) -> dict[str, Any]:
     version = int(payload.get("schema_version", 1))
     data = dict(payload)
 
-    # Future example:
-    # if version == 1:
-    #     data = _migrate_v1_to_v2(data)
-    #     version = 2
+    if "shops" not in data or not isinstance(data.get("shops"), dict):
+        data["shops"] = {}
 
     data["schema_version"] = max(version, SCHEMA_VERSION)
     return data
@@ -256,7 +287,11 @@ def _hydrate_item(saved_item: Any) -> dict[str, Any] | None:
     if not item_id:
         return None
 
-    base = get_item(item_id)
+    try:
+        base = get_item(item_id)
+    except KeyError:
+        base = None
+
     if isinstance(base, dict):
         hydrated = dict(base)
         hydrated.update(extra)
@@ -291,8 +326,8 @@ def _hydrate_hero(saved_hero: dict[str, Any]) -> dict[str, Any]:
     hydrated_inv = [_hydrate_item(slot) for slot in (hero.get("inventory") or [])]
     if len(hydrated_inv) < INVENTORY_SLOTS:
         hydrated_inv.extend([None] * (INVENTORY_SLOTS - len(hydrated_inv)))
-    hero["inventory"] = hydrated_inv
-
+    elif len(hydrated_inv) > INVENTORY_SLOTS:
+        hydrated_inv = hydrated_inv[:INVENTORY_SLOTS]
     hero["inventory"] = hydrated_inv
     hero["heal_flash"] = 0
     return hero
@@ -306,6 +341,7 @@ def load_game(
     clock_state: Any = None,
     exploration_state: Any = None,
     level_state: Any = None,
+    load_shops_fn: Any = None,
     load_level_fn: Any = None,
     initialize_avatars_fn: Any = None,
     slot: int = DEFAULT_SLOT,
@@ -351,6 +387,10 @@ def load_game(
     exploration_data = payload.get("exploration") or {}
     if exploration_state is not None and hasattr(exploration_state, "from_save_dict"):
         exploration_state.from_save_dict(exploration_data)
+
+    shops_data = _sanitize_shops_data(payload.get("shops"))
+    if callable(load_shops_fn):
+        load_shops_fn(shops_data)
 
     saved_party = payload.get("party") or []
     hydrated_party = [_hydrate_hero(h) for h in saved_party]

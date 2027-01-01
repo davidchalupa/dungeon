@@ -3,10 +3,64 @@ from assets.items import ITEMS, get_item, get_item_icon
 from assets.party_members import get_class_abbrev_str
 from ui.common import VIRTUAL_WIDTH, VIRTUAL_HEIGHT, get_fonts, get_virtual_mouse_pos_from_raw
 
-# Drag-and-drop trackers for shop interactions
+
+from assets.shops import SHOP_CONFIGS, build_shop_stock
+
 _shop_dragged_item = None
-_shop_drag_source = None  # ("shop", item_id) or ("inventory", hero, slot_idx) or ("weapon", hero) or ("armor", hero)
+_shop_drag_source = None  # ("shop", shop_id, slot_idx) or ("inventory", hero, slot_idx) or ("weapon", hero) or ("armor", hero)
 _prev_mouse_pressed = False
+_shop_stocks: dict[str, list[dict]] = {}
+
+
+def export_shop_stocks() -> dict[str, list[dict]]:
+    return {
+        shop_id: [{"item_id": s["item_id"], "qty": int(s["qty"])} for s in slots]
+        for shop_id, slots in _shop_stocks.items()
+    }
+
+
+def load_shop_stocks(data: dict | None) -> None:
+    _shop_stocks.clear()
+    if not isinstance(data, dict):
+        return
+    for shop_id, slots in data.items():
+        if not isinstance(slots, list):
+            continue
+        cleaned = []
+        for s in slots:
+            if not isinstance(s, dict):
+                continue
+            item_id = s.get("item_id")
+            if item_id not in ITEMS:
+                continue
+            try:
+                qty = int(s.get("qty", 0))
+            except (TypeError, ValueError):
+                continue
+            if qty > 0:
+                cleaned.append({"item_id": item_id, "qty": qty})
+        _shop_stocks[str(shop_id)] = cleaned
+
+
+def get_shop_stock(shop_id: str = "aldenbrook_blacksmith") -> list[dict]:
+    if shop_id not in _shop_stocks:
+        _shop_stocks[shop_id] = build_shop_stock(shop_id)
+    return _shop_stocks[shop_id]
+
+
+def reset_shop_stocks(shop_id: str | None = None) -> None:
+    if shop_id is None:
+        _shop_stocks.clear()
+    else:
+        _shop_stocks.pop(shop_id, None)
+
+
+def _consume_shop_stock(shop_id: str, item_id: str) -> bool:
+    for slot in get_shop_stock(shop_id):
+        if slot["item_id"] == item_id and slot["qty"] > 0:
+            slot["qty"] -= 1
+            return True
+    return False
 
 # Unified pending transaction state:
 # None or {"type": "buy"|"sell", "hero": hero, "item": item, "source": source, "target_slot": int|None, "price": int}
@@ -93,7 +147,7 @@ def reset_shop_interaction():
     _shop_drag_source = None
 
 
-def draw_shop_dialog(surface, hero, player_gold):
+def draw_shop_dialog(surface, hero, player_gold, shop_id="aldenbrook_blacksmith"):
     """
     Draws the Blacksmith shop interface, handles drag-and-drop buying/selling,
     and renders the confirmation popup for both buying and selling.
@@ -139,9 +193,14 @@ def draw_shop_dialog(surface, hero, player_gold):
     start_x = shop_panel_rect.x + 25
     start_y = shop_panel_rect.y + 65
 
-    shop_item_ids = list(ITEMS.keys())
+    cfg = SHOP_CONFIGS.get(shop_id, {})
+    title_text = cfg.get("name", "Blacksmith Shop")
+    title_shop = font_large.render(title_text, True, (240, 200, 100))
 
-    for idx, item_id in enumerate(shop_item_ids):
+    visible_slots = [s for s in get_shop_stock(shop_id) if s["qty"] > 0]
+    for idx, slot_entry in enumerate(visible_slots):
+        item_id = slot_entry["item_id"]
+        qty = slot_entry["qty"]
         r = idx // cols
         c = idx % cols
         cell_x = start_x + c * (slot_size + 8)
@@ -154,8 +213,11 @@ def draw_shop_dialog(surface, hero, player_gold):
 
         temp_item = get_item(item_id)
         icon = get_item_icon(temp_item)
-        icon_rect = icon.get_rect(center=cell_rect.center)
-        surface.blit(icon, icon_rect)
+        surface.blit(icon, icon.get_rect(center=cell_rect.center))
+
+        qty_surf = font_med.render(str(qty), True, (255, 235, 140))
+        surface.blit(qty_surf,
+                     (cell_rect.right - qty_surf.get_width() - 3, cell_rect.bottom - qty_surf.get_height() - 1))
 
     # --- RIGHT PANEL: PLAYER INVENTORY & EQUIPMENT ---
     pygame.draw.rect(surface, (25, 25, 35), player_panel_rect)
