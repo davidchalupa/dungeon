@@ -37,8 +37,9 @@ def start_combat_round(current_opponent):
 
 def calculate_hero_attack_damage(hero, opponent):
     """Calculates physical damage dealt by a hero, including Strength bonus and enemy defense."""
-    if hero["weapon"] is not None:
-        raw_dmg = random.randint(hero["weapon"]["min_atk"], hero["weapon"]["max_atk"])
+    weapon = hero.get("weapon")
+    if weapon is not None:
+        raw_dmg = random.randint(weapon["min_atk"], weapon["max_atk"])
     else:
         raw_dmg = 0
 

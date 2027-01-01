@@ -4,8 +4,9 @@ import pygame
 from assets.party_members import party_members, HERO_PORTRAIT_SIZE
 from assets.spells import SPELLS
 from ui.common import VIRTUAL_HEIGHT, get_fonts, get_virtual_mouse_pos_from_raw, global_party_portrait_rects
-from assets.party_members import get_class_abbrev_str
+from assets.party_members import get_class_abbrev_str, get_strength_attack_bonus
 from assets.items import get_item_icon
+
 
 # Internal drag-and-drop & mouse state trackers
 _dragged_item = None
@@ -361,7 +362,16 @@ def draw_character_subscreen(surface, hero):
     if _char_subscreen_tab == "attributes":
         armor = hero.get("armor")
         shield = hero.get("shield")
-        atk_str = f"{hero['weapon']['min_atk']}-{hero['weapon']['max_atk']}" if hero["weapon"] else "0"
+
+        strength = hero.get("stats", {}).get("strength", 15)
+        str_bonus = get_strength_attack_bonus(strength)
+        if hero.get("weapon"):
+            min_atk = hero["weapon"]["min_atk"] + str_bonus
+            max_atk = hero["weapon"]["max_atk"] + str_bonus
+            atk_str = f"{min_atk}-{max_atk}"
+        else:
+            atk_str = str(str_bonus)
+
         min_def = (armor["min_def"] if armor else 0) + (shield["min_def"] if shield else 0)
         max_def = (armor["max_def"] if armor else 0) + (shield["max_def"] if shield else 0)
         def_str = f"{min_def}-{max_def}" if (armor or shield) else "0"
