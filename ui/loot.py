@@ -1,6 +1,7 @@
 import pygame
 from assets.items import get_item_icon
 from assets.party_members import get_class_abbrev_str
+from engine.common import INVENTORY_SLOTS
 from ui.common import VIRTUAL_WIDTH, VIRTUAL_HEIGHT, get_fonts, get_virtual_mouse_pos_from_raw
 
 _loot_dragged_item = None
@@ -143,7 +144,7 @@ def draw_loot_dialog(surface, party_members, selected_hero_index, loot_items,
     inv_slot_h = 32
     inv_slot_spacing = 4
 
-    for i in range(10):
+    for i in range(INVENTORY_SLOTS):
         sy = inv_start_y + i * (inv_slot_h + inv_slot_spacing)
         s_rect = pygame.Rect(inv_start_x, sy, inv_slot_w, inv_slot_h)
         player_inv_rects.append(s_rect)
@@ -219,7 +220,7 @@ def draw_loot_dialog(surface, party_members, selected_hero_index, loot_items,
 
             # If dropped in panel generally (not on a specific slot), use first empty slot
             if target_slot is None:
-                for i in range(10):
+                for i in range(INVENTORY_SLOTS):
                     if hero["inventory"][i] is None:
                         target_slot = i
                         break
@@ -298,7 +299,7 @@ def _return_loot_item(loot_items, item, source):
         if hero["inventory"][idx] is None:
             hero["inventory"][idx] = item
         else:
-            for i in range(10):
+            for i in range(INVENTORY_SLOTS):
                 if hero["inventory"][i] is None:
                     hero["inventory"][i] = item
                     return

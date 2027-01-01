@@ -7,6 +7,8 @@ from typing import Any
 import pygame
 
 from assets.items import get_item
+from engine.common import INVENTORY_SLOTS
+
 
 SAVES_DIR = Path(__file__).resolve().parent.parent / "saves"
 DEFAULT_SLOT = 1
@@ -14,8 +16,6 @@ SCHEMA_VERSION = 1
 
 SKIP_HERO_KEYS = {"avatar", "heal_flash"}
 SKIP_ITEM_KEYS = {"icon", "surface"}
-
-INVENTORY_SLOTS = 10
 
 
 def get_save_path(slot: int = DEFAULT_SLOT, saves_dir: Path = SAVES_DIR) -> Path:

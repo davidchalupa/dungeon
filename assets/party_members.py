@@ -1,5 +1,7 @@
 import pygame
 from assets.items import get_item
+from engine.common import INVENTORY_SLOTS
+
 
 BASE_STAT_VALUE = 15
 
@@ -69,7 +71,7 @@ party_members = [
         "weapon": get_item("crude_sword"),
         "armor": get_item("scale_armor"),
         "spells": [],
-        "inventory": [None] * 10,
+        "inventory": [None] * INVENTORY_SLOTS,
     },
     {
         "name": "Lyra",
@@ -115,7 +117,7 @@ party_members = [
         "weapon": get_item("crude_sword"),
         "armor": get_item("scale_armor"),
         "spells": [],
-        "inventory": [None] * 10,
+        "inventory": [None] * INVENTORY_SLOTS,
     },
     {
         "name": "Vesper",
@@ -138,7 +140,7 @@ party_members = [
         "weapon": get_item("crude_sword"),
         "armor": get_item("scale_armor"),
         "spells": ["Magic Arrow", "Heal"],
-        "inventory": [None] * 10,
+        "inventory": [None] * INVENTORY_SLOTS,
     },
 ]
 

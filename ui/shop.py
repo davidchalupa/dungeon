@@ -1,10 +1,10 @@
 import pygame
+
 from assets.items import ITEMS, get_item, get_item_icon
 from assets.party_members import get_class_abbrev_str
-from ui.common import VIRTUAL_WIDTH, VIRTUAL_HEIGHT, get_fonts, get_virtual_mouse_pos_from_raw
-
-
 from assets.shops import SHOP_CONFIGS, build_shop_stock
+from engine.common import INVENTORY_SLOTS
+from ui.common import VIRTUAL_WIDTH, VIRTUAL_HEIGHT, get_fonts, get_virtual_mouse_pos_from_raw
 
 _shop_dragged_item = None
 _shop_drag_source = None  # ("shop", shop_id, slot_idx) or ("inventory", hero, slot_idx) or ("weapon", hero) or ("armor", hero)
@@ -251,7 +251,7 @@ def draw_shop_dialog(surface, hero, player_gold, shop_id="aldenbrook_blacksmith"
     inv_slot_h = 32
     inv_slot_spacing = 5
 
-    for i in range(10):
+    for i in range(INVENTORY_SLOTS):
         sy = inv_start_y + i * (inv_slot_h + inv_slot_spacing)
         s_rect = pygame.Rect(inv_start_x, sy, inv_slot_w, inv_slot_h)
         player_inv_rects.append(s_rect)
@@ -372,7 +372,7 @@ def draw_shop_dialog(surface, hero, player_gold, shop_id="aldenbrook_blacksmith"
                             target_slot = i
                             break
                     if target_slot is None:
-                        for i in range(10):
+                        for i in range(INVENTORY_SLOTS):
                             if hero["inventory"][i] is None:
                                 target_slot = i
                                 break
@@ -507,7 +507,7 @@ def _return_shop_item(hero, item, source):
         if hero["inventory"][idx] is None:
             hero["inventory"][idx] = item
         else:
-            for i in range(10):
+            for i in range(INVENTORY_SLOTS):
                 if hero["inventory"][i] is None:
                     hero["inventory"][i] = item
                     break

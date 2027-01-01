@@ -6,6 +6,7 @@ from assets.spells import SPELLS
 from ui.common import VIRTUAL_HEIGHT, get_fonts, get_virtual_mouse_pos_from_raw, global_party_portrait_rects
 from assets.party_members import get_class_abbrev_str, get_strength_attack_bonus
 from assets.items import get_item_icon
+from engine.common import INVENTORY_SLOTS
 
 
 # Internal drag-and-drop & mouse state trackers
@@ -300,7 +301,7 @@ def draw_character_subscreen(surface, hero):
     pygame.draw.line(surface, (90, 80, 55), (bg_rect.x + 20, bg_rect.y + 45), (bg_rect.right - 20, bg_rect.y + 45), 1)
 
     if "inventory" not in hero:
-        hero["inventory"] = [None] * 10
+        hero["inventory"] = [None] * INVENTORY_SLOTS
     if "shield" not in hero:
         hero["shield"] = None
 
@@ -487,7 +488,7 @@ def draw_character_subscreen(surface, hero):
     slot_spacing = 6
 
     inv_slot_rects = []
-    for i in range(10):
+    for i in range(INVENTORY_SLOTS):
         sy = inv_start_y + i * (slot_height + slot_spacing)
         s_rect = pygame.Rect(inv_start_x, sy, slot_width, slot_height)
         inv_slot_rects.append(s_rect)
@@ -562,7 +563,7 @@ def draw_character_subscreen(surface, hero):
         if target_hero is not None:
             # Transfer item to target hero's inventory
             placed = False
-            for i in range(10):
+            for i in range(INVENTORY_SLOTS):
                 if target_hero["inventory"][i] is None:
                     target_hero["inventory"][i] = _dragged_item
                     placed = True
@@ -630,7 +631,7 @@ def draw_character_subscreen(surface, hero):
                     # Two-handed weapons cannot be used alongside a shield
                     if _dragged_item.get("two_handed") and hero.get("shield"):
                         placed_shield = False
-                        for i in range(10):
+                        for i in range(INVENTORY_SLOTS):
                             if hero["inventory"][i] is None:
                                 hero["inventory"][i] = hero["shield"]
                                 placed_shield = True
@@ -708,13 +709,13 @@ def draw_character_subscreen(surface, hero):
                 if hero["rings"][r_idx] is None:
                     hero["rings"][r_idx] = _dragged_item
                 else:
-                    for i in range(10):
+                    for i in range(INVENTORY_SLOTS):
                         if hero["inventory"][i] is None:
                             hero["inventory"][i] = _dragged_item
                             break
 
             elif not target_placed and _drag_source[0] == "inventory":
-                for i in range(10):
+                for i in range(INVENTORY_SLOTS):
                     if hero["inventory"][i] is None:
                         hero["inventory"][i] = _dragged_item
                         break
@@ -830,7 +831,7 @@ def _return_item(hero, item, source):
         if hero["rings"][idx] is None:
             hero["rings"][idx] = item
         else:
-            for i in range(10):
+            for i in range(INVENTORY_SLOTS):
                 if hero["inventory"][i] is None:
                     hero["inventory"][i] = item
                     break
@@ -838,7 +839,7 @@ def _return_item(hero, item, source):
         if hero["inventory"][idx] is None:
             hero["inventory"][idx] = item
         else:
-            for i in range(10):
+            for i in range(INVENTORY_SLOTS):
                 if hero["inventory"][i] is None:
                     hero["inventory"][i] = item
                     break
