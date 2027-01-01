@@ -2,6 +2,7 @@ ENEMY_STATS = {
     "goblin_ghost": {
         "name": "Goblin Ghost",
         "sprite": None,
+        "speed": 22,
         "hp": 30,
         "max_hp": 30,
         "min_atk": 7,
@@ -13,6 +14,7 @@ ENEMY_STATS = {
     "cave_spider": {
         "name": "Cave Spider",
         "sprite": "spider",
+        "speed": 24,
         "hp": 25,
         "max_hp": 25,
         "min_atk": 6,
@@ -29,6 +31,7 @@ ENEMY_STATS = {
     "toxic_slime": {
         "name": "Toxic Slime",
         "sprite": "slime",
+        "speed": 8,
         "hp": 24,
         "max_hp": 24,
         "min_atk": 5,
@@ -42,6 +45,7 @@ ENEMY_STATS = {
     "goblin": {
         "name": "Goblin",
         "sprite": "goblin",
+        "speed": 15,
         "hp": 25,
         "max_hp": 25,
         "min_atk": 6,

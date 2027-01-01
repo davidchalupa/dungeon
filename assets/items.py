@@ -76,8 +76,8 @@ ITEMS = {
     "steel_scale_armor": {
         "name": "Steel Scale Armor",
         "type": "armor",
-        "min_def": 6,
-        "max_def": 8,
+        "min_def": 5,
+        "max_def": 7,
         "allowed_classes": ["Warrior", "Ranger"],  # W, R
         "path": "images/steel-scale-armor.png",
         "price": 400,

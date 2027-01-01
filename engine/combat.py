@@ -4,6 +4,8 @@ import random
 import assets.cell_types
 from assets.party_members import party_members
 from assets import cell_types
+from assets.party_members import get_strength_attack_bonus, party_members
+
 
 # Module-level map references (synced by load_level)
 WORLD_MAP = []
@@ -13,21 +15,35 @@ turn_queue = []
 turn_index = 0
 
 
+def _get_actor_speed(actor: dict) -> int:
+    if "stats" in actor and isinstance(actor["stats"], dict):
+        return actor["stats"].get("speed", 15)
+    return actor.get("speed", 15)
+
+
 def start_combat_round(current_opponent):
     global turn_queue, turn_index
     living_heroes = [h for h in party_members if h["hp"] > 0]
     if current_opponent and current_opponent["alive"]:
-        turn_queue = living_heroes + [current_opponent]
-        random.shuffle(turn_queue)
+        actors = living_heroes + [current_opponent]
+        # Sort descending by speed; random float breaks exact speed ties
+        turn_queue = sorted(
+            actors,
+            key=lambda actor: (_get_actor_speed(actor), random.random()),
+            reverse=True,
+        )
         turn_index = 0
 
 
 def calculate_hero_attack_damage(hero, opponent):
-    """Calculates physical damage dealt by a hero, reduced by the opponent's defense range."""
+    """Calculates physical damage dealt by a hero, including Strength bonus and enemy defense."""
     if hero["weapon"] is not None:
         raw_dmg = random.randint(hero["weapon"]["min_atk"], hero["weapon"]["max_atk"])
     else:
         raw_dmg = 0
+
+    strength = hero.get("stats", {}).get("strength", 15)
+    raw_dmg += get_strength_attack_bonus(strength)
 
     def_min = opponent.get("min_def", 0)
     def_max = opponent.get("max_def", 0)

@@ -8,6 +8,44 @@ CLASS_STAT_OVERRIDES = {
     "Mage": {"strength": 10, "intellect": 20},
 }
 
+BASE_HP_PER_LEVEL = {
+    "Warrior": 10,
+    "Ranger": 8,
+    "Mage": 5,
+}
+
+BASE_MP_PER_LEVEL = {
+    "Mage": 9,
+    "Ranger": 3,
+}
+
+
+def get_strength_attack_bonus(strength: int) -> int:
+    """Returns bonus attack damage from Strength (+1 at 20, +1 per 5 above 20)."""
+    if strength < 20:
+        return 0
+    return 1 + (strength - 20) // 5
+
+
+def get_hp_per_level(hero: dict) -> int:
+    """Calculates HP per level from class baseline at 15 Endurance + 1 per 5 points."""
+    hero_class = hero.get("class", "")
+    base_hp = BASE_HP_PER_LEVEL.get(hero_class, hero.get("hp_per_level", 8))
+    endurance = hero.get("stats", {}).get("endurance", BASE_STAT_VALUE)
+    bonus = (endurance - BASE_STAT_VALUE) // 5
+    return max(1, base_hp + bonus)
+
+
+def get_mp_per_level(hero: dict) -> int:
+    """Calculates MP per level from class baseline at 15 Intellect + 1 per 5 points."""
+    hero_class = hero.get("class", "")
+    if hero_class not in BASE_MP_PER_LEVEL:
+        return 0
+    base_mp = BASE_MP_PER_LEVEL[hero_class]
+    intellect = hero.get("stats", {}).get("intellect", BASE_STAT_VALUE)
+    bonus = (intellect - BASE_STAT_VALUE) // 5
+    return max(0, base_mp + bonus)
+
 
 def get_default_stats(hero_class):
     """Returns default core attributes for a hero class."""
@@ -20,6 +58,43 @@ def get_default_stats(hero_class):
     stats.update(CLASS_STAT_OVERRIDES.get(hero_class, {}))
     return stats
 
+
+def get_exp_for_next_level(level: int) -> int:
+    """Returns cumulative EXP required to advance from `level` to `level + 1`."""
+    return level * (level + 1) * 500
+
+
+def apply_exp_and_level_up(hero: dict, exp_amount: int) -> int:
+    """Adds `exp_amount`, levels up as many times as earned, and updates HP/MP.
+
+    Returns the number of levels gained.
+    """
+    if exp_amount <= 0:
+        return 0
+
+    hero["exp"] = hero.get("exp", 0) + exp_amount
+    levels_gained = 0
+
+    while hero["exp"] >= get_exp_for_next_level(hero.get("level", 1)):
+        hero["level"] = hero.get("level", 1) + 1
+        levels_gained += 1
+
+        hp_gain = get_hp_per_level(hero)
+        mp_gain = get_mp_per_level(hero)
+
+        hero["hp_per_level"] = hp_gain
+        hero["mp_per_level"] = mp_gain
+
+        hero["max_hp"] = hero.get("max_hp", 0) + hp_gain
+        hero["max_mp"] = hero.get("max_mp", 0) + mp_gain
+
+        # Restore gained HP/MP without exceeding new caps (keeps fainted heroes at 0 HP)
+        if hero.get("hp", 0) > 0:
+            hero["hp"] = min(hero["max_hp"], hero["hp"] + hp_gain)
+        if hero.get("max_mp", 0) > 0:
+            hero["mp"] = min(hero["max_mp"], hero.get("mp", 0) + mp_gain)
+
+    return levels_gained
 
 party_members = [
     {
