@@ -32,6 +32,7 @@ from ui.training_hall import handle_training_hall_key
 from engine.movement import handle_player_movement
 from engine.renderer import RENDER_HEIGHT, RENDER_WIDTH, apply_dialog_message
 from ui.common import get_virtual_mouse_pos_from_raw
+from engine.exploration_state import ExplorationState
 
 
 # ==========================================
@@ -175,8 +176,10 @@ party_state = PartyProgressState()
 ui_state = UIState()
 perf_state = PerfWindowState()
 clock_state = ClockState()
+exploration_state = ExplorationState()
 
 load_level(world, combat_state, party_state, world.level_id)
+exploration_state.mark_position(world.level_id, world.pos_x, world.pos_y, world.world_map)
 
 
 def _update_quit_dialog_button_positions():
@@ -843,6 +846,8 @@ def main():
             )
             _check_step_cell_action()
 
+        exploration_state.mark_position(world.level_id, world.pos_x, world.pos_y, world.world_map)
+
         if can_explore():
             enc_in_combat, enc_opp, world.dir_x, world.dir_y, world.plane_x, world.plane_y, enc_msg = combat.check_enemy_encounters(
                 world.pos_x, world.pos_y, world.dir_x, world.dir_y, world.plane_x, world.plane_y, world.opponents,
@@ -864,7 +869,7 @@ def main():
         t_render0 = time.perf_counter()
         rendered_surface = renderer.render_game(
             display, world,
-            combat_state, ui_state, party_state, perf_state, clock_state,
+            combat_state, ui_state, party_state, perf_state, clock_state, exploration_state,
             floor_caster, sky_surface,
             font_med, font_large, font_title
         )

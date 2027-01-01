@@ -13,7 +13,6 @@ def _resolve_floor_color(floor_texture_id, texture_id):
     return (150, 140, 130)  # stone keep / default floor
 
 
-# AFTER
 def draw_map(
     surface,
     world_map,
@@ -26,6 +25,7 @@ def draw_map(
     floor_tex_grid=None,
     solid_grid=None,
     door_cells=None,
+    visited_cells=None,
 ):
     font_med, font_large, font_title = initialize_fonts()
 
@@ -115,6 +115,19 @@ def draw_map(
                 color = (138, 134, 126)  # Cobblestone
             else:
                 color = default_floor_color
+
+            # Showing only visited cells
+            is_visited = True if visited_cells is None else ((c, display_r) in visited_cells)
+            if not is_visited:
+                cell_rect = pygame.Rect(
+                    int(offset_x + c * cell_size),
+                    int(offset_y + r * cell_size),
+                    int(math.ceil(cell_size)),
+                    int(math.ceil(cell_size)),
+                )
+                pygame.draw.rect(surface, (10, 12, 18), cell_rect)
+                pygame.draw.rect(surface, (20, 24, 32), cell_rect, 1)
+                continue
 
             cell_rect = pygame.Rect(
                 int(offset_x + c * cell_size),

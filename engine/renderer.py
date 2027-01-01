@@ -168,6 +168,7 @@ def render_game(display,
                 party_state,
                 perf_state,
                 clock_state,
+                exploration_state,
                 floor_caster,
                 sky_surface,
                 font_med, font_large, font_title):
@@ -662,6 +663,7 @@ def render_game(display,
             floor_tex_grid=world.floor_tex_grid,
             solid_grid=world.solid_grid,
             door_cells=world.door_cells,
+            visited_cells=exploration_state.get_visited(level_data['id']),
         )
     elif ui_state.viewing_spell_book is not None:
         draw_spell_book(game_surface, ui_state.viewing_spell_book)
