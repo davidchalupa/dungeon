@@ -3,11 +3,6 @@ from assets.items import get_item
 
 BASE_STAT_VALUE = 15
 
-CLASS_STAT_OVERRIDES = {
-    "Warrior": {"strength": 20, "intellect": 10},
-    "Mage": {"strength": 10, "intellect": 20},
-}
-
 BASE_HP_PER_LEVEL = {
     "Warrior": 10,
     "Ranger": 8,
@@ -47,54 +42,10 @@ def get_mp_per_level(hero: dict) -> int:
     return max(0, base_mp + bonus)
 
 
-def get_default_stats(hero_class):
-    """Returns default core attributes for a hero class."""
-    stats = {
-        "strength": BASE_STAT_VALUE,
-        "intellect": BASE_STAT_VALUE,
-        "endurance": BASE_STAT_VALUE,
-        "speed": BASE_STAT_VALUE,
-    }
-    stats.update(CLASS_STAT_OVERRIDES.get(hero_class, {}))
-    return stats
-
-
 def get_exp_for_next_level(level: int) -> int:
     """Returns cumulative EXP required to advance from `level` to `level + 1`."""
     return level * (level + 1) * 500
 
-
-def apply_exp_and_level_up(hero: dict, exp_amount: int) -> int:
-    """Adds `exp_amount`, levels up as many times as earned, and updates HP/MP.
-
-    Returns the number of levels gained.
-    """
-    if exp_amount <= 0:
-        return 0
-
-    hero["exp"] = hero.get("exp", 0) + exp_amount
-    levels_gained = 0
-
-    while hero["exp"] >= get_exp_for_next_level(hero.get("level", 1)):
-        hero["level"] = hero.get("level", 1) + 1
-        levels_gained += 1
-
-        hp_gain = get_hp_per_level(hero)
-        mp_gain = get_mp_per_level(hero)
-
-        hero["hp_per_level"] = hp_gain
-        hero["mp_per_level"] = mp_gain
-
-        hero["max_hp"] = hero.get("max_hp", 0) + hp_gain
-        hero["max_mp"] = hero.get("max_mp", 0) + mp_gain
-
-        # Restore gained HP/MP without exceeding new caps (keeps fainted heroes at 0 HP)
-        if hero.get("hp", 0) > 0:
-            hero["hp"] = min(hero["max_hp"], hero["hp"] + hp_gain)
-        if hero.get("max_mp", 0) > 0:
-            hero["mp"] = min(hero["max_mp"], hero.get("mp", 0) + mp_gain)
-
-    return levels_gained
 
 party_members = [
     {
@@ -109,7 +60,12 @@ party_members = [
         "max_hp": 10,
         "mp": 0,
         "max_mp": 0,
-        "stats": get_default_stats("Warrior"),
+        "stats": {
+            "strength": 20,
+            "intellect": 10,
+            "endurance": 15,
+            "speed": 15,
+        },
         "weapon": get_item("crude_sword"),
         "armor": get_item("scale_armor"),
         "spells": [],
@@ -127,7 +83,12 @@ party_members = [
         "max_hp": 5,
         "mp": 10,
         "max_mp": 10,
-        "stats": get_default_stats("Mage"),
+        "stats": {
+            "strength": 10,
+            "intellect": 20,
+            "endurance": 15,
+            "speed": 15,
+        },
         "weapon": get_item("dagger"),
         "armor": get_item("leather_armor"),
         "spells": ["Magic Arrow", "Heal"],
@@ -145,7 +106,12 @@ party_members = [
         "max_hp": 10,
         "mp": 0,
         "max_mp": 0,
-        "stats": get_default_stats("Warrior"),
+        "stats": {
+            "strength": 20,
+            "intellect": 10,
+            "endurance": 15,
+            "speed": 15,
+        },
         "weapon": get_item("crude_sword"),
         "armor": get_item("scale_armor"),
         "spells": [],
@@ -163,7 +129,12 @@ party_members = [
         "max_hp": 8,
         "mp": 3,
         "max_mp": 3,
-        "stats": get_default_stats("Ranger"),
+        "stats": {
+            "strength": 15,
+            "intellect": 15,
+            "endurance": 15,
+            "speed": 15,
+        },
         "weapon": get_item("crude_sword"),
         "armor": get_item("scale_armor"),
         "spells": ["Magic Arrow", "Heal"],
@@ -194,12 +165,13 @@ HERO_PORTRAIT_SIZE = 96
 def initialize_hero_avatars():
     for hero in party_members:
         hero["heal_flash"] = 0
-        defaults = get_default_stats(hero.get("class", ""))
         hero.setdefault("stats", {})
-        for stat_key, default_val in defaults.items():
-            hero["stats"].setdefault(stat_key, default_val)
+        for stat_key in ("strength", "intellect", "endurance", "speed"):
+            hero["stats"].setdefault(stat_key, BASE_STAT_VALUE)
 
-        # Calculate stats based on level
+        # Derive per-level rates from the hero's own attributes + class baseline
+        hero["hp_per_level"] = get_hp_per_level(hero)
+        hero["mp_per_level"] = get_mp_per_level(hero)
         hero["max_hp"] = hero["level"] * hero["hp_per_level"]
         hero["max_mp"] = hero["level"] * hero["mp_per_level"]
         hero["hp"] = min(hero["hp"], hero["max_hp"])
