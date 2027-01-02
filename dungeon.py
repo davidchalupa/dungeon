@@ -9,16 +9,14 @@ import gc
 import numpy as np
 from engine.floor_and_sky import FloorCaster, make_sky
 
-from assets.level_loader import (
-    load_level, RAW_LEVELS
-)
+from assets.level_loader import load_level, RAW_LEVELS
 from assets.items import initialize_item_assets, get_item
 from assets.party_members import party_members, initialize_hero_avatars
 from assets.spells import SPELLS
 import engine.combat as combat
 import engine.renderer as renderer
 from engine.performance_state import PerfWindowState
-from ui.hud import consume_last_potion_message
+from ui.hud.tools import consume_last_potion_message
 
 from ui.common import (
     VIRTUAL_HEIGHT,

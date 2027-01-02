@@ -68,7 +68,7 @@ def _run_scenarios():
             try:
                 from ui import hud
                 with contextlib.redirect_stdout(quiet):
-                    hud.draw_party_ui(dungeon.display.game_surface)
+                    hud.party_ui.draw_party_ui(dungeon.display.game_surface)
             except BaseException:
                 raise SetupError("could not draw the party UI to get portrait rects:\n"
                                  + traceback.format_exc()[-1200:])

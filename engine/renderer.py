@@ -16,11 +16,9 @@ from engine.procedural_sprites.spider import get_cached_procedural_cave_spider, 
 from engine.procedural_sprites.slime import get_cached_procedural_slime, SLIME_ANIM_PHASES
 from engine.procedural_sprites.chest import get_cached_chest_sprite
 from engine.procedural_sprites.goblin import get_cached_goblin_sprite, GOBLIN_ANIM_FRAMES
-from ui.hud import (
-    draw_party_ui,
-    draw_character_subscreen,
-    draw_spell_book,
-)
+from ui.hud.character_subscreen import draw_character_subscreen
+from ui.hud.spell_book import draw_spell_book
+from ui.hud.party_ui import draw_party_ui
 from ui.common import (
     VIRTUAL_HEIGHT,
     VIRTUAL_WIDTH
