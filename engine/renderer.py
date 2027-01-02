@@ -186,7 +186,7 @@ def render_game(display,
     current_opponent = combat_state.current_opponent
 
     is_outdoor = bool(level_data.get("sky"))
-    lighting = getattr(world, "lighting", None) if is_outdoor else None
+    lighting = getattr(world, "lighting", None)
     scene_light = lighting["scene_light"] if lighting else 1.0
 
     horizon = RENDER_HEIGHT // 2
@@ -506,7 +506,8 @@ def render_game(display,
         combat_state.spell_effect_timer -= 1
 
     # Scene tint
-    if is_outdoor and lighting is not None:
+    if lighting is not None:
+    # if is_outdoor and lighting is not None:
         scratch = getattr(display, "_tint_scratch", None)
         display._tint_scratch = apply_scene_tint(screen, lighting["tint"], scratch)
 

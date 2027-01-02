@@ -85,13 +85,39 @@ def apply_scene_tint(
     tint: tuple[int, int, int],
     scratch: pygame.Surface | None = None,
 ) -> pygame.Surface:
-    """Multiply a 3D view surface by `tint` without touching HUD/UI surfaces."""
+    """Multiply the scene by a tint without modifying the HUD."""
+
     if tint == (255, 255, 255):
-        return scratch if scratch is not None else surface
+        return surface
 
-    if scratch is None or scratch.get_size() != surface.get_size():
-        scratch = pygame.Surface(surface.get_size())
+    # Always create a separate overlay for this diagnostic version.
+    overlay = pygame.Surface(surface.get_size())
+    overlay.fill(tint)
 
-    scratch.fill(tint)
-    surface.blit(scratch, (0, 0), special_flags=pygame.BLEND_MULT)
-    return scratch
+    surface.blit(
+        overlay,
+        (0, 0),
+        special_flags=pygame.BLEND_MULT,
+    )
+
+    return surface
+
+
+DEFAULT_DUNGEON_TINT: tuple[int, int, int] = (32, 28, 36)
+
+
+def compute_dungeon_lighting(torch_boost: float = 0.0) -> dict:
+    """Ambient lighting for indoor/dungeon levels; optional torchlight lift."""
+    boost = max(0.0, min(1.0, float(torch_boost)))
+    base = DEFAULT_DUNGEON_TINT
+    warm_torch = (255, 224, 175)
+    tint = _lerp_rgb(base, (255, 255, 255), boost * 0.75)
+    tint = _lerp_rgb(tint, warm_torch, boost * 0.25)
+    scene_light = 0.78 + 0.22 * boost
+    return {
+        "daylight": 0.0,
+        "scene_light": scene_light,
+        "tint": tint,
+        "sun_visible": False,
+        "sun_alpha": 0.0,
+    }
