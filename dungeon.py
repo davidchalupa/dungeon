@@ -8,6 +8,7 @@ import gc
 
 import numpy as np
 from engine.floor_and_sky import FloorCaster, make_sky
+from engine.lighting import compute_lighting, apply_scene_tint
 
 from assets.level_loader import load_level, RAW_LEVELS
 from assets.items import initialize_item_assets, get_item
@@ -111,7 +112,7 @@ class UIState:
 
 @dataclass
 class ClockState:
-    minutes_since_midnight: int = 8 * 60  # 08:00 AM
+    minutes_since_midnight: int = 6 * 60  # 08:00 AM
     accumulator_s: float = 0.0
 
     def advance(self, dt_s: float) -> int:
@@ -878,10 +879,18 @@ def _check_step_cell_action():
         _execute_cell_action(step_action)
 
 
+def _is_outdoor_level(world_state: WorldState) -> bool:
+    data = world_state.level_data or {}
+    # Default True until you tag indoor/dungeon levels with "outdoor": False
+    return bool(data.get("outdoor", data.get("is_outdoor", True)))
+
+
 # ==========================================
 # MAIN GAME LOOP
 # ==========================================
 def main():
+    global sky_surface
+
     ui_state.startup_save_prompt = has_save(DEFAULT_SLOT)
     ui_state.startup_error = None
 
@@ -893,6 +902,9 @@ def main():
     sum_render_ms = 0.0
     sum_present_ms = 0.0
     sum_flip_ms = 0.0
+
+    last_sky_key: tuple[int, tuple[int, int, int], tuple[int, int, int]] | None = None
+    tint_scratch: pygame.Surface | None = None
 
     last_frame_time = time.monotonic()
     while running:
@@ -952,6 +964,21 @@ def main():
                 party_state.combat_message = enc_msg
                 combat.start_combat_round(combat_state.current_opponent)
 
+        is_outdoor = _is_outdoor_level(world)
+        current_lighting = compute_lighting(clock_state.minutes_since_midnight)
+        if is_outdoor:
+            minute_bucket = clock_state.minutes_since_midnight // 5
+            sky_key = (minute_bucket, current_lighting["sky_top"], current_lighting["sky_bot"])
+            if sky_key != last_sky_key:
+                sky_surface = make_sky(
+                    RENDER_WIDTH,
+                    RENDER_HEIGHT // 2 + 1,
+                    top=current_lighting["sky_top"],
+                    bottom=current_lighting["sky_bot"],
+                )
+                last_sky_key = sky_key
+        world.lighting = current_lighting if is_outdoor else None
+
         gc_pause_ms = 0.0
         gc_was_enabled = gc.isenabled()
         if gc_was_enabled:
@@ -965,6 +992,13 @@ def main():
             font_med, font_large, font_title
         )
         render_ms = (time.perf_counter() - t_render0) * 1000.0
+
+        # Fallback tint on 3D view only if renderer.py hasn't consumed world.lighting yet
+        if is_outdoor and not getattr(renderer, "APPLIES_WORLD_LIGHTING", False):
+            if display.screen is not rendered_surface:
+                tint_scratch = apply_scene_tint(
+                    display.screen, current_lighting["tint"], tint_scratch
+                )
 
         potion_msg = consume_last_potion_message()
         if potion_msg:

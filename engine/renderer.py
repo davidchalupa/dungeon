@@ -28,6 +28,7 @@ from ui.shop import draw_shop_dialog
 from ui.loot import draw_loot_dialog
 from ui.training_hall import draw_training_hall_dialog
 from engine.raycasting import cast_rays
+from engine.lighting import apply_scene_tint
 
 
 # Pre-cache 1px-wide vertical strips for every registered wall texture
@@ -35,7 +36,6 @@ TEXTURE_STRIPS: dict[str, list] = {
     tex_key: [tex.subsurface((x, 0, 1, tex.get_height())) for x in range(tex.get_width())]
     for tex_key, tex in WALL_TEXTURES.items()
 }
-
 
 DARK_TEXTURE_STRIPS: dict[str, list] = {}
 for _tex_key, _tex in WALL_TEXTURES.items():
@@ -47,6 +47,8 @@ for _tex_key, _tex in WALL_TEXTURES.items():
         _dark.subsurface((x, 0, 1, _dark.get_height()))
         for x in range(_dark.get_width())
     ]
+
+APPLIES_WORLD_LIGHTING = True
 
 
 def get_wall_strips(
@@ -183,17 +185,38 @@ def render_game(display,
     plane_x, plane_y = world.plane_x, world.plane_y
     current_opponent = combat_state.current_opponent
 
+    is_outdoor = bool(level_data.get("sky"))
+    lighting = getattr(world, "lighting", None) if is_outdoor else None
+    scene_light = lighting["scene_light"] if lighting else 1.0
+
     horizon = RENDER_HEIGHT // 2
 
-    if level_data.get("sky"):
+    if is_outdoor:
         screen.blit(sky_surface, (0, 0))
-        draw_sun(screen, dir_x, dir_y, plane_x, plane_y)
+        if lighting is None:
+            draw_sun(screen, dir_x, dir_y, plane_x, plane_y)
+        elif lighting.get("sun_visible", False):
+            draw_sun(
+                screen,
+                dir_x,
+                dir_y,
+                plane_x,
+                plane_y,
+                azimuth=lighting["sun_azimuth"],
+                height=lighting["sun_height"],
+                alpha=lighting["sun_alpha"],
+            )
     else:
         screen.fill(CEILING_COLOR, (0, 0, RENDER_WIDTH, horizon + 1))
 
     if world.floor_luts:
         lut = world.floor_luts[(pygame.time.get_ticks() // 250) % len(world.floor_luts)]
-        floor_caster.draw(pos_x, pos_y, dir_x, dir_y, plane_x, plane_y, world.floor_kind_lut, lut)
+        floor_caster.draw(
+            pos_x, pos_y, dir_x, dir_y, plane_x, plane_y,
+            world.floor_kind_lut,
+            lut,
+            light_scale=scene_light,
+        )
         scaled = pygame.transform.scale(
             floor_caster.band,
             (RENDER_WIDTH, RENDER_HEIGHT - horizon - 1),
@@ -482,7 +505,12 @@ def render_game(display,
         )
         combat_state.spell_effect_timer -= 1
 
-    # Assemble on virtual master surface
+    # Scene tint
+    if is_outdoor and lighting is not None:
+        scratch = getattr(display, "_tint_scratch", None)
+        display._tint_scratch = apply_scene_tint(screen, lighting["tint"], scratch)
+
+        # Assemble on virtual master surface
     game_surface.blit(screen, (0, 0))
 
     if ui_state.resting_confirmation:
